@@ -1,8 +1,14 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
+import {
+  ACTIVE_CHILD_CHANGE_EVENT,
+  pickActiveChildId,
+  setStoredActiveChildId,
+} from "@/lib/active-child";
 import { listPortalAcademicDataAction } from "@/app/actions/academics-finance.actions";
 
 interface ResultMarkRow {
@@ -16,6 +22,7 @@ interface ResultMarkRow {
 }
 
 export default function ParentResultsPage() {
+  const router = useRouter();
   const [childOptions, setChildOptions] = React.useState<{ label: string; value: string }[]>([]);
   const [examOptions, setExamOptions] = React.useState<{ label: string; value: string }[]>([]);
   const [childId, setChildId] = React.useState("");
@@ -26,14 +33,15 @@ export default function ParentResultsPage() {
     let active = true;
     void listPortalAcademicDataAction().then((res) => {
       if (!active || !res.ok || !res.data) return;
-      const cOpts = res.data.students.slice(0, 6).map((s) => ({
+      const cOpts = res.data.students.map((s) => ({
         label: `${s.full_name} (${s.section_name})`,
         value: s.id,
       }));
       const eOpts = res.data.exams.map((ex) => ({ label: ex.name, value: ex.id }));
       setChildOptions(cOpts);
       setExamOptions(eOpts);
-      if (cOpts[0]) setChildId(cOpts[0].value);
+      const picked = pickActiveChildId(cOpts.map((c) => c.value));
+      if (picked) setChildId(picked);
       if (eOpts[0]) setExamId(eOpts[0].value);
       setRows(
         res.data.marks.map((m) => {
@@ -51,10 +59,22 @@ export default function ParentResultsPage() {
         }),
       );
     });
+    const onChildChanged = (ev: Event) => {
+      const nextId = (ev as CustomEvent<string>).detail;
+      if (nextId) setChildId(nextId);
+    };
+    window.addEventListener(ACTIVE_CHILD_CHANGE_EVENT, onChildChanged);
     return () => {
       active = false;
+      window.removeEventListener(ACTIVE_CHILD_CHANGE_EVENT, onChildChanged);
     };
   }, []);
+
+  const handleChildChange = (nextId: string) => {
+    setChildId(nextId);
+    setStoredActiveChildId(nextId);
+    router.refresh();
+  };
 
   const visible = rows.filter(
     (r) => (!childId || r.studentId === childId) && (!examId || r.examId === examId),
@@ -72,7 +92,7 @@ export default function ParentResultsPage() {
           <Select
             label="Child"
             value={childId}
-            onChange={(e) => setChildId(e.target.value)}
+            onChange={(e) => handleChildChange(e.target.value)}
             options={childOptions.length ? childOptions : [{ label: "Loading...", value: "" }]}
           />
           <Select
@@ -106,16 +126,24 @@ export default function ParentResultsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {visible.map((r) => (
-                <tr key={r.id} className="hover:bg-subtle/60">
-                  <td className="py-3.5 px-4 text-sm font-semibold text-ink">{r.subject}</td>
-                  <td className="py-3.5 px-4 text-sm font-medium text-ink">{r.score}</td>
-                  <td className="py-3.5 px-4">
-                    <StatusBadge tone="success">{r.grade}</StatusBadge>
+              {visible.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-6 text-center text-sm text-ink-muted">
+                    No exam marks recorded yet for {childLabel}.
                   </td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{r.status}</td>
                 </tr>
-              ))}
+              ) : (
+                visible.map((r) => (
+                  <tr key={r.id} className="hover:bg-subtle/60">
+                    <td className="py-3.5 px-4 text-sm font-semibold text-ink">{r.subject}</td>
+                    <td className="py-3.5 px-4 text-sm font-medium text-ink">{r.score}</td>
+                    <td className="py-3.5 px-4">
+                      <StatusBadge tone="success">{r.grade}</StatusBadge>
+                    </td>
+                    <td className="py-3.5 px-4 text-sm text-ink-secondary">{r.status}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -123,4 +151,3 @@ export default function ParentResultsPage() {
     </AppShell>
   );
 }
-

@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getErrorMessage } from "@/lib/errors";
 import { getIndianFinancialYear } from "@/lib/saas-pricing";
 import { dispatchCommunication } from "@/lib/comms-adapter";
+import { resolveScopedWardIds } from "@/lib/parent-scope";
 import { getTenantSession, requireTenantWrite } from "@/lib/tenant-context";
 import type { ActionResult } from "@/app/actions/auth.actions";
 
@@ -1005,6 +1006,7 @@ export async function submitStudentHomeworkAction(params: {
 }
 
 export async function requestStudentLeaveAction(params: {
+  studentId?: string;
   fromDate: string;
   toDate: string;
   reason: string;
@@ -1012,17 +1014,28 @@ export async function requestStudentLeaveAction(params: {
   const auth = await requireTenantWrite("any_auth");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
 
-  const { data: stu } = await auth.admin
-    .from("students")
-    .select("id")
-    .eq("school_id", auth.ctx.schoolId)
-    .limit(1)
-    .maybeSingle();
-  if (!stu) return { ok: false, error: "Linked student not found." };
+  const wardIds = await resolveScopedWardIds(auth.admin, auth.ctx);
+  let targetStudentId = params.studentId?.trim() || "";
+  if (wardIds !== null) {
+    if (wardIds.length === 0) return { ok: false, error: "Linked student not found." };
+    if (!targetStudentId || !wardIds.includes(targetStudentId)) {
+      targetStudentId = wardIds[0];
+    }
+  } else if (!targetStudentId) {
+    const { data: stu } = await auth.admin
+      .from("students")
+      .select("id")
+      .eq("school_id", auth.ctx.schoolId)
+      .is("deleted_at", null)
+      .limit(1)
+      .maybeSingle();
+    targetStudentId = stu?.id ?? "";
+  }
+  if (!targetStudentId) return { ok: false, error: "Linked student not found." };
 
   const { error } = await auth.admin.from("student_leave_requests").insert({
     school_id: auth.ctx.schoolId,
-    student_id: stu.id,
+    student_id: targetStudentId,
     requested_by: auth.ctx.userId,
     from_date: params.fromDate,
     to_date: params.toDate,
@@ -1117,6 +1130,11 @@ export async function payPortalFeeAction(params: {
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
   if (params.amountInr <= 0) return { ok: false, error: "Amount must be positive." };
 
+  const wardIds = await resolveScopedWardIds(auth.admin, auth.ctx);
+  if (wardIds !== null && !wardIds.includes(params.studentId)) {
+    return { ok: false, error: "Forbidden: student is not linked to your account." };
+  }
+
   const fy = getIndianFinancialYear();
   const { data: receiptNumber, error: seqErr } = await auth.admin.rpc("next_fee_receipt_number", {
     p_school_id: auth.ctx.schoolId,
@@ -1177,6 +1195,48 @@ export async function listPortalAcademicDataAction() {
   const ctx = await getTenantSession();
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
+  const wardIds = await resolveScopedWardIds(admin, ctx);
+
+  if (wardIds !== null && wardIds.length === 0) {
+    return {
+      ok: true as const,
+      data: {
+        role: ctx.role,
+        userName: ctx.userName,
+        schoolName: ctx.schoolName,
+        students: [],
+        guardians: [],
+        classes: [],
+        subjects: [],
+        exams: [],
+        marks: [],
+        receipts: [],
+        homework: [],
+        submissions: [],
+        materials: [],
+        leaves: [],
+        notices: [],
+        staff: [],
+        classMappings: [],
+      },
+    };
+  }
+
+  let stuQ = admin.from("students").select("*, school_classes(name)").eq("school_id", ctx.schoolId).is("deleted_at", null);
+  let guarQ = admin.from("parent_students").select("student_id, is_primary, guardians(*)").eq("school_id", ctx.schoolId);
+  let marksQ = admin.from("exam_marks").select("*, exams(name), subjects(name), students(full_name, admission_no, roll_no)").eq("school_id", ctx.schoolId);
+  let rcpQ = admin.from("fee_receipts").select("*, students(full_name, admission_no)").eq("school_id", ctx.schoolId);
+  let subQ = admin.from("homework_submissions").select("*").eq("school_id", ctx.schoolId);
+  let leaveQ = admin.from("student_leave_requests").select("*, students(full_name, section_name)").eq("school_id", ctx.schoolId);
+
+  if (wardIds !== null) {
+    stuQ = stuQ.in("id", wardIds);
+    guarQ = guarQ.in("student_id", wardIds);
+    marksQ = marksQ.in("student_id", wardIds);
+    rcpQ = rcpQ.in("student_id", wardIds);
+    subQ = subQ.in("student_id", wardIds);
+    leaveQ = leaveQ.in("student_id", wardIds);
+  }
 
   const [
     studentsRes,
@@ -1194,21 +1254,29 @@ export async function listPortalAcademicDataAction() {
     staffRes,
     classMapsRes,
   ] = await Promise.all([
-    admin.from("students").select("*, school_classes(name)").eq("school_id", ctx.schoolId).is("deleted_at", null).order("roll_no").limit(200),
-    admin.from("parent_students").select("student_id, is_primary, guardians(*)").eq("school_id", ctx.schoolId).limit(30),
+    stuQ.order("roll_no").limit(200),
+    guarQ.limit(30),
     admin.from("school_classes").select("id, name, grade_order").eq("school_id", ctx.schoolId).is("deleted_at", null).order("grade_order"),
     admin.from("subjects").select("id, name, code, max_theory, max_practical").eq("school_id", ctx.schoolId).is("deleted_at", null).order("name"),
     admin.from("exams").select("*").eq("school_id", ctx.schoolId).order("start_date", { ascending: false }),
-    admin.from("exam_marks").select("*, exams(name), subjects(name), students(full_name, admission_no, roll_no)").eq("school_id", ctx.schoolId).limit(500),
-    admin.from("fee_receipts").select("*, students(full_name, admission_no)").eq("school_id", ctx.schoolId).order("paid_at", { ascending: false }).limit(50),
+    marksQ.limit(500),
+    rcpQ.order("paid_at", { ascending: false }).limit(50),
     admin.from("homework_assignments").select("*, school_classes(name), subjects(name)").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(50),
-    admin.from("homework_submissions").select("*").eq("school_id", ctx.schoolId).order("submitted_at", { ascending: false }).limit(50),
+    subQ.order("submitted_at", { ascending: false }).limit(50),
     admin.from("study_materials").select("*, school_classes(name), subjects(name)").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(50),
-    admin.from("student_leave_requests").select("*, students(full_name, section_name)").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(50),
+    leaveQ.order("created_at", { ascending: false }).limit(50),
     admin.from("notices").select("*").eq("school_id", ctx.schoolId).order("published_at", { ascending: false }).limit(30),
     admin.from("staff_members").select("id, full_name, department, designation").eq("school_id", ctx.schoolId).is("deleted_at", null).limit(50),
     admin.from("class_subject_mappings").select("class_id, subject_id, mapped").eq("school_id", ctx.schoolId),
   ]);
+
+  const scopedStudents = studentsRes.data ?? [];
+  const wardClassIds = new Set(scopedStudents.map((s) => s.class_id).filter(Boolean));
+  const rawHomework = homeworkRes.data ?? [];
+  const scopedHomework =
+    wardIds !== null
+      ? rawHomework.filter((h) => h.status !== "Draft" && (wardClassIds.size === 0 || wardClassIds.has(h.class_id)))
+      : rawHomework;
 
   return {
     ok: true as const,
@@ -1216,17 +1284,14 @@ export async function listPortalAcademicDataAction() {
       role: ctx.role,
       userName: ctx.userName,
       schoolName: ctx.schoolName,
-      students: studentsRes.data ?? [],
+      students: scopedStudents,
       guardians: guardiansRes.data ?? [],
       classes: classesRes.data ?? [],
       subjects: subjectsRes.data ?? [],
       exams: examsRes.data ?? [],
       marks: marksRes.data ?? [],
       receipts: receiptsRes.data ?? [],
-      homework:
-        ctx.role === "student" || ctx.role === "parent"
-          ? (homeworkRes.data ?? []).filter((h) => h.status !== "Draft")
-          : (homeworkRes.data ?? []),
+      homework: scopedHomework,
       submissions: submissionsRes.data ?? [],
       materials: materialsRes.data ?? [],
       leaves: leavesRes.data ?? [],
@@ -1241,11 +1306,34 @@ export async function listPortalExtraDataAction() {
   const ctx = await getTenantSession();
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
+  const wardIds = await resolveScopedWardIds(admin, ctx);
+
+  let concQ = admin.from("fee_concessions").select("*, students(full_name, admission_no)").eq("school_id", ctx.schoolId);
+  let attQ = admin.from("student_attendance").select("*, students(full_name, admission_no, section_name)").eq("school_id", ctx.schoolId);
+
+  if (wardIds !== null) {
+    if (wardIds.length === 0) {
+      return {
+        ok: true as const,
+        data: {
+          communicationLogs: [],
+          concessions: [],
+          schedules: [],
+          attendance: [],
+          holidays: [],
+          assignments: [],
+        },
+      };
+    }
+    concQ = concQ.in("student_id", wardIds);
+    attQ = attQ.in("student_id", wardIds);
+  }
+
   const [commLogs, concessions, schedules, attendance, holidays, assignments] = await Promise.all([
     admin.from("communication_logs").select("*").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(50),
-    admin.from("fee_concessions").select("*, students(full_name, admission_no)").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }),
+    concQ.order("created_at", { ascending: false }),
     admin.from("exam_schedules").select("*, exams(name), subjects(name, code), school_classes(name)").eq("school_id", ctx.schoolId).order("exam_date", { ascending: true }),
-    admin.from("student_attendance").select("*, students(full_name, admission_no, section_name)").eq("school_id", ctx.schoolId).order("attendance_date", { ascending: false }).limit(60),
+    attQ.order("attendance_date", { ascending: false }).limit(60),
     admin.from("school_holidays").select("*").eq("school_id", ctx.schoolId).order("holiday_date", { ascending: true }),
     admin.from("teacher_assignments").select("*, school_classes(name, strength), subjects(name), staff_members(full_name)").eq("school_id", ctx.schoolId),
   ]);

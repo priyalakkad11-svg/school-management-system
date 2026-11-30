@@ -1,9 +1,15 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Input, Select, StatusBadge } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlays";
+import {
+  ACTIVE_CHILD_CHANGE_EVENT,
+  pickActiveChildId,
+  setStoredActiveChildId,
+} from "@/lib/active-child";
 import { listPortalAcademicDataAction, payPortalFeeAction } from "@/app/actions/academics-finance.actions";
 
 interface ParentFeeRow {
@@ -13,61 +19,35 @@ interface ParentFeeRow {
   head: string;
   due: string;
   amountInr: number;
-  status: string;
+  status: "Due" | "Paid";
 }
 
 export default function ParentFeesPage() {
+  const router = useRouter();
   const { showToast } = useToast();
   const [rows, setRows] = React.useState<ParentFeeRow[]>([]);
+  const [childOptions, setChildOptions] = React.useState<{ label: string; value: string }[]>([]);
   const [selectedStudentId, setSelectedStudentId] = React.useState("");
-  const [payAmount, setPayAmount] = React.useState("18500");
+  const [payAmount, setPayAmount] = React.useState("0");
   const [method, setMethod] = React.useState<"UPI" | "Card" | "NetBanking">("UPI");
   const [upiId, setUpiId] = React.useState("parent@okhdfcbank");
   const [paying, setPaying] = React.useState(false);
 
-  const loadLedger = React.useCallback(async () => {
-    const res = await listPortalAcademicDataAction();
-    if (!res.ok || !res.data) return;
-    const dueRows: ParentFeeRow[] = res.data.students
-      .filter((s) => Number(s.fee_balance_inr ?? 0) > 0)
-      .slice(0, 6)
-      .map((s) => ({
-        id: `due-${s.id}`,
-        studentId: s.id,
-        child: `${s.full_name} (${s.section_name})`,
-        head: "Outstanding Tuition Balance",
-        due: "Current Term",
-        amountInr: Number(s.fee_balance_inr),
-        status: "Due",
-      }));
-    const paidRows: ParentFeeRow[] = res.data.receipts.slice(0, 10).map((r) => {
-      const stu = Array.isArray(r.students) ? r.students[0] : r.students;
-      return {
-        id: r.id,
-        studentId: r.student_id,
-        child: stu?.full_name ?? "Student",
-        head: `Receipt ${r.receipt_number} (${r.payment_mode})`,
-        due: new Date(r.paid_at).toLocaleDateString("en-IN"),
-        amountInr: Number(r.amount_inr),
-        status: "Paid",
-      };
-    });
-    setRows([...dueRows, ...paidRows]);
-    if (dueRows[0]) {
-      setSelectedStudentId(dueRows[0].studentId);
-      setPayAmount(String(dueRows[0].amountInr));
-    } else if (res.data.students[0]) {
-      setSelectedStudentId(res.data.students[0].id);
-    }
+  const syncCheckoutAmount = React.useCallback((allRows: ParentFeeRow[], stuId: string) => {
+    const dueRow = allRows.find((r) => r.studentId === stuId && r.status === "Due");
+    setPayAmount(dueRow ? String(dueRow.amountInr) : "0");
   }, []);
 
-  React.useEffect(() => {
-    let active = true;
-    void listPortalAcademicDataAction().then((res) => {
-      if (!active || !res.ok || !res.data) return;
-      const dueRows: ParentFeeRow[] = res.data.students
+  const applyLedgerData = React.useCallback(
+    (data: NonNullable<Awaited<ReturnType<typeof listPortalAcademicDataAction>>["data"]>, preferredStudentId?: string) => {
+      const cOpts = data.students.map((s) => ({
+        label: `${s.full_name} (${s.section_name})`,
+        value: s.id,
+      }));
+      setChildOptions(cOpts);
+
+      const dueRows: ParentFeeRow[] = data.students
         .filter((s) => Number(s.fee_balance_inr ?? 0) > 0)
-        .slice(0, 6)
         .map((s) => ({
           id: `due-${s.id}`,
           studentId: s.id,
@@ -77,7 +57,8 @@ export default function ParentFeesPage() {
           amountInr: Number(s.fee_balance_inr),
           status: "Due",
         }));
-      const paidRows: ParentFeeRow[] = res.data.receipts.slice(0, 10).map((r) => {
+
+      const paidRows: ParentFeeRow[] = data.receipts.map((r) => {
         const stu = Array.isArray(r.students) ? r.students[0] : r.students;
         return {
           id: r.id,
@@ -89,18 +70,59 @@ export default function ParentFeesPage() {
           status: "Paid",
         };
       });
-      setRows([...dueRows, ...paidRows]);
-      if (dueRows[0]) {
-        setSelectedStudentId(dueRows[0].studentId);
-        setPayAmount(String(dueRows[0].amountInr));
-      } else if (res.data.students[0]) {
-        setSelectedStudentId(res.data.students[0].id);
+
+      const allRows = [...dueRows, ...paidRows];
+      setRows(allRows);
+
+      const activeId = pickActiveChildId(
+        cOpts.map((c) => c.value),
+        preferredStudentId,
+      );
+      if (activeId) {
+        setSelectedStudentId(activeId);
+        syncCheckoutAmount(allRows, activeId);
       }
+    },
+    [syncCheckoutAmount],
+  );
+
+  const loadLedger = React.useCallback(
+    async (preferredStudentId?: string) => {
+      const res = await listPortalAcademicDataAction();
+      if (!res.ok || !res.data) return;
+      applyLedgerData(res.data, preferredStudentId);
+    },
+    [applyLedgerData],
+  );
+
+  React.useEffect(() => {
+    let active = true;
+    void listPortalAcademicDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      applyLedgerData(res.data);
     });
+    const onChildChanged = (ev: Event) => {
+      const nextId = (ev as CustomEvent<string>).detail;
+      if (!nextId) return;
+      setSelectedStudentId(nextId);
+      setRows((prev) => {
+        syncCheckoutAmount(prev, nextId);
+        return prev;
+      });
+    };
+    window.addEventListener(ACTIVE_CHILD_CHANGE_EVENT, onChildChanged);
     return () => {
       active = false;
+      window.removeEventListener(ACTIVE_CHILD_CHANGE_EVENT, onChildChanged);
     };
-  }, []);
+  }, [applyLedgerData, syncCheckoutAmount]);
+
+  const handleChildChange = (nextId: string) => {
+    setSelectedStudentId(nextId);
+    setStoredActiveChildId(nextId);
+    syncCheckoutAmount(rows, nextId);
+    router.refresh();
+  };
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,28 +143,50 @@ export default function ParentFeesPage() {
       showToast(res.error ?? "Payment failed.", "warning");
       return;
     }
-    showToast(`Payment of ₹${amt.toLocaleString("en-IN")} successful! Receipt ${res.data.receiptNumber} issued.`, "success");
-    await loadLedger();
+    showToast(
+      `Payment of ₹${amt.toLocaleString("en-IN")} successful! Receipt ${res.data.receiptNumber} issued.`,
+      "success",
+    );
+    await loadLedger(selectedStudentId);
+    router.refresh();
   };
 
-  const totalDue = rows.filter((r) => r.status === "Due").reduce((s, r) => s + r.amountInr, 0);
+  const visibleRows = selectedStudentId
+    ? rows.filter((r) => r.studentId === selectedStudentId)
+    : rows;
+  const activeChildLabel =
+    childOptions.find((c) => c.value === selectedStudentId)?.label ?? "Linked Ward";
+  const totalDue = visibleRows
+    .filter((r) => r.status === "Due")
+    .reduce((s, r) => s + r.amountInr, 0);
 
   return (
     <AppShell
       role="parent"
       title="School Fees & Online Payment"
-      subtitle="Live fee dues and gapless fee receipts for linked wards"
+      subtitle="Live fee dues and gapless fee receipts for the selected child"
     >
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="w-full sm:w-72">
+          <Select
+            label="Viewing Child"
+            value={selectedStudentId}
+            onChange={(e) => handleChildChange(e.target.value)}
+            options={childOptions.length ? childOptions : [{ label: "Loading...", value: "" }]}
+          />
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card className="lg:col-span-8 p-5 flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-ink">
-              Pending Dues &amp; Paid Receipts
+              Pending Dues &amp; Paid Receipts — {activeChildLabel}
             </h2>
-            <span className="text-xs text-ink-muted">{rows.length} entries</span>
+            <span className="text-xs text-ink-muted">{visibleRows.length} entries</span>
           </div>
 
-          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Family fee ledger">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Child fee ledger">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-subtle border-b border-line">
@@ -154,21 +198,29 @@ export default function ParentFeesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-subtle/60">
-                    <td className="py-3 px-3 text-sm font-semibold text-ink">{row.child}</td>
-                    <td className="py-3 px-3 text-sm text-ink-secondary">{row.head}</td>
-                    <td className="py-3 px-3 text-sm text-ink-secondary">{row.due}</td>
-                    <td className="py-3 px-3 text-sm font-medium text-ink">
-                      ₹{row.amountInr.toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-3 px-3">
-                      <StatusBadge tone={row.status === "Paid" ? "success" : "warning"}>
-                        {row.status}
-                      </StatusBadge>
+                {visibleRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-sm text-ink-muted">
+                      No fee dues or payment receipts recorded for {activeChildLabel}.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  visibleRows.map((row) => (
+                    <tr key={row.id} className="hover:bg-subtle/60">
+                      <td className="py-3 px-3 text-sm font-semibold text-ink">{row.child}</td>
+                      <td className="py-3 px-3 text-sm text-ink-secondary">{row.head}</td>
+                      <td className="py-3 px-3 text-sm text-ink-secondary">{row.due}</td>
+                      <td className="py-3 px-3 text-sm font-medium text-ink">
+                        ₹{row.amountInr.toLocaleString("en-IN")}
+                      </td>
+                      <td className="py-3 px-3">
+                        <StatusBadge tone={row.status === "Paid" ? "success" : "warning"}>
+                          {row.status}
+                        </StatusBadge>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -205,10 +257,12 @@ export default function ParentFeesPage() {
               type="submit"
               variant="primary"
               size="lg"
-              disabled={paying || !selectedStudentId}
+              disabled={paying || !selectedStudentId || Number(payAmount) <= 0}
               className="w-full"
             >
-              {paying ? "Processing..." : `Pay ₹${(Number(payAmount) || 0).toLocaleString("en-IN")} Securely`}
+              {paying
+                ? "Processing..."
+                : `Pay ₹${(Number(payAmount) || 0).toLocaleString("en-IN")} Securely`}
             </Button>
           </form>
         </Card>
@@ -216,4 +270,3 @@ export default function ParentFeesPage() {
     </AppShell>
   );
 }
-

@@ -29,6 +29,11 @@ import {
 import { AuthService } from "@/services/auth.service";
 import { getShellTenantContextAction } from "@/app/actions/auth.actions";
 import { endSupportSessionAction } from "@/app/actions/platform.actions";
+import {
+  ACTIVE_CHILD_CHANGE_EVENT,
+  getStoredActiveChildId,
+  pickActiveChildId,
+} from "@/lib/active-child";
 import { DEMO_USERS } from "@/lib/auth";
 import { getNavForRole, type NavItemConfig } from "@/lib/navigation";
 import { Avatar, Button } from "@/components/ui/primitives";
@@ -129,17 +134,35 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
   const [tenantCtx, setTenantCtx] = React.useState<Awaited<
     ReturnType<typeof getShellTenantContextAction>
   >>(null);
+  const [activeChildId, setActiveChildId] = React.useState("");
   const [endingSupport, setEndingSupport] = React.useState(false);
 
   React.useEffect(() => {
     let active = true;
     void getShellTenantContextAction().then((ctx) => {
-      if (active && ctx) setTenantCtx(ctx);
+      if (!active || !ctx) return;
+      setActiveChildId(getStoredActiveChildId());
+      setTenantCtx(ctx);
     });
+    const syncChild = (ev: Event) => {
+      const detail = (ev as CustomEvent<string>).detail;
+      setActiveChildId(detail || getStoredActiveChildId());
+    };
+    window.addEventListener(ACTIVE_CHILD_CHANGE_EVENT, syncChild);
+    window.addEventListener("storage", syncChild);
     return () => {
       active = false;
+      window.removeEventListener(ACTIVE_CHILD_CHANGE_EVENT, syncChild);
+      window.removeEventListener("storage", syncChild);
     };
   }, [pathname]);
+
+  const parentWards = tenantCtx?.parentWards ?? [];
+  const resolvedWardId = pickActiveChildId(
+    parentWards.map((w) => w.id),
+    activeChildId,
+  );
+  const activeWard = parentWards.find((w) => w.id === resolvedWardId) ?? parentWards[0] ?? null;
 
   const fallbackShellRole: "admin" | "teacher" | "student" | "parent" | "super_admin" =
     role === "super_admin" || role === "teacher" || role === "student" || role === "parent"
@@ -297,8 +320,12 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
           href="/parent/children"
           className="rounded-md bg-success-soft text-success px-3 py-2 flex flex-col gap-0.5 hover:opacity-95 transition-opacity"
         >
-          <span className="text-xs font-semibold">Viewing: Aarav Sharma</span>
-          <span className="text-[11px] text-ink-secondary">Class 10-A • Roll #01</span>
+          <span className="text-xs font-semibold">
+            Viewing: {activeWard ? activeWard.fullName : "Linked Ward"}
+          </span>
+          <span className="text-[11px] text-ink-secondary">
+            {activeWard ? activeWard.classLabel : "Select Child Profile"}
+          </span>
         </Link>
       ) : null}
     </div>
@@ -336,8 +363,12 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
         <div className="flex flex-col h-full">
           {shellRole === "parent" ? (
             <div className="mb-3 rounded-md bg-success-soft text-success px-3 py-2 flex flex-col gap-0.5">
-              <span className="text-xs font-semibold">Viewing: Aarav Sharma</span>
-              <span className="text-[11px] text-ink-secondary">Class 10-A • Roll #01</span>
+              <span className="text-xs font-semibold">
+                Viewing: {activeWard ? activeWard.fullName : "Linked Ward"}
+              </span>
+              <span className="text-[11px] text-ink-secondary">
+                {activeWard ? activeWard.classLabel : "Select Child Profile"}
+              </span>
             </div>
           ) : null}
           {renderNavLinks(() => setDrawerOpen(false))}

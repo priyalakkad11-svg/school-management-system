@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSchoolAdminRole, ROLE_HOME } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errors";
+import { fetchParentWardSummaries } from "@/lib/parent-scope";
 import { checkAndConsumeRateLimit, resetRateLimitBucket } from "@/lib/rate-limit";
 import {
   forgotPasswordSchema,
@@ -112,7 +113,7 @@ export async function getShellTenantContextAction() {
   const admin = createAdminClient();
   const { data: profile } = await admin
     .from("profiles")
-    .select("role, school_id, sub_role")
+    .select("role, school_id, sub_role, full_name")
     .eq("id", user.id)
     .is("deleted_at", null)
     .maybeSingle();
@@ -156,9 +157,21 @@ export async function getShellTenantContextAction() {
     .eq("id", activeSchoolId)
     .maybeSingle();
 
+  const parentWards =
+    profile.role === "parent" && activeSchoolId
+      ? await fetchParentWardSummaries(admin, {
+          schoolId: activeSchoolId,
+          userId: user.id,
+          email: user.email ?? "",
+          userName: profile.full_name || user.email?.split("@")[0] || "Parent",
+          role: "parent",
+        })
+      : [];
+
   return {
     role: profile.role,
     subRole: profile.sub_role,
+    parentWards,
     school: school
       ? {
           id: school.id,

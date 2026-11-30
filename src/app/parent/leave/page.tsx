@@ -1,13 +1,20 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Input, Select, StatusBadge, Textarea } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlays";
+import {
+  ACTIVE_CHILD_CHANGE_EVENT,
+  pickActiveChildId,
+  setStoredActiveChildId,
+} from "@/lib/active-child";
 import { listPortalAcademicDataAction, requestStudentLeaveAction } from "@/app/actions/academics-finance.actions";
 
 interface LeaveRow {
   id: string;
+  studentId: string;
   child: string;
   dates: string;
   reason: string;
@@ -15,6 +22,7 @@ interface LeaveRow {
 }
 
 export default function ParentLeavePage() {
+  const router = useRouter();
   const { showToast } = useToast();
   const [requests, setRequests] = React.useState<LeaveRow[]>([]);
   const [childOptions, setChildOptions] = React.useState<{ label: string; value: string }[]>([]);
@@ -24,44 +32,24 @@ export default function ParentLeavePage() {
   const [reason, setReason] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
 
-  const reload = React.useCallback(async () => {
-    const res = await listPortalAcademicDataAction();
-    if (!res.ok || !res.data) return;
-    setChildOptions(
-      res.data.students.slice(0, 6).map((s) => ({
-        label: `${s.full_name} (${s.section_name})`,
-        value: s.id,
-      })),
-    );
-    setRequests(
-      res.data.leaves.map((l) => {
-        const stu = Array.isArray(l.students) ? l.students[0] : l.students;
-        return {
-          id: l.id,
-          child: stu?.full_name ?? "Student",
-          dates: `${l.from_date} – ${l.to_date}`,
-          reason: l.reason,
-          status: l.status,
-        };
-      }),
-    );
-  }, []);
-
-  React.useEffect(() => {
-    let active = true;
-    void listPortalAcademicDataAction().then((res) => {
-      if (!active || !res.ok || !res.data) return;
-      const cOpts = res.data.students.slice(0, 6).map((s) => ({
+  const applyLeaveData = React.useCallback(
+    (data: NonNullable<Awaited<ReturnType<typeof listPortalAcademicDataAction>>["data"]>, preferredId?: string) => {
+      const cOpts = data.students.map((s) => ({
         label: `${s.full_name} (${s.section_name})`,
         value: s.id,
       }));
       setChildOptions(cOpts);
-      if (cOpts[0]) setSelectedChild(cOpts[0].value);
+      const picked = pickActiveChildId(
+        cOpts.map((c) => c.value),
+        preferredId,
+      );
+      if (picked) setSelectedChild(picked);
       setRequests(
-        res.data.leaves.map((l) => {
+        data.leaves.map((l) => {
           const stu = Array.isArray(l.students) ? l.students[0] : l.students;
           return {
             id: l.id,
+            studentId: l.student_id,
             child: stu?.full_name ?? "Student",
             dates: `${l.from_date} – ${l.to_date}`,
             reason: l.reason,
@@ -69,11 +57,41 @@ export default function ParentLeavePage() {
           };
         }),
       );
+    },
+    [],
+  );
+
+  const reload = React.useCallback(
+    async (preferredId?: string) => {
+      const res = await listPortalAcademicDataAction();
+      if (!res.ok || !res.data) return;
+      applyLeaveData(res.data, preferredId);
+    },
+    [applyLeaveData],
+  );
+
+  React.useEffect(() => {
+    let active = true;
+    void listPortalAcademicDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      applyLeaveData(res.data);
     });
+    const onChildChanged = (ev: Event) => {
+      const nextId = (ev as CustomEvent<string>).detail;
+      if (nextId) setSelectedChild(nextId);
+    };
+    window.addEventListener(ACTIVE_CHILD_CHANGE_EVENT, onChildChanged);
     return () => {
       active = false;
+      window.removeEventListener(ACTIVE_CHILD_CHANGE_EVENT, onChildChanged);
     };
-  }, []);
+  }, [applyLeaveData]);
+
+  const handleChildChange = (nextId: string) => {
+    setSelectedChild(nextId);
+    setStoredActiveChildId(nextId);
+    router.refresh();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,7 +100,12 @@ export default function ParentLeavePage() {
       return;
     }
     setSubmitting(true);
-    const res = await requestStudentLeaveAction({ fromDate, toDate, reason: reason.trim() });
+    const res = await requestStudentLeaveAction({
+      studentId: selectedChild || undefined,
+      fromDate,
+      toDate,
+      reason: reason.trim(),
+    });
     setSubmitting(false);
     if (!res.ok) {
       showToast(res.error ?? "Unable to submit leave application.", "warning");
@@ -90,8 +113,12 @@ export default function ParentLeavePage() {
     }
     showToast("Leave request submitted to class teacher.", "success");
     setReason("");
-    await reload();
+    await reload(selectedChild);
   };
+
+  const visibleRequests = selectedChild
+    ? requests.filter((r) => r.studentId === selectedChild)
+    : requests;
 
   return (
     <AppShell
@@ -106,7 +133,7 @@ export default function ParentLeavePage() {
             <Select
               label="Select Child"
               value={selectedChild}
-              onChange={(e) => setSelectedChild(e.target.value)}
+              onChange={(e) => handleChildChange(e.target.value)}
               options={childOptions.length ? childOptions : [{ label: "Loading...", value: "" }]}
             />
             <Input
@@ -136,7 +163,7 @@ export default function ParentLeavePage() {
         <Card className="lg:col-span-7 p-6 flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-ink">Submitted Leave Requests</h2>
-            <span className="text-xs text-ink-muted">{requests.length} entries</span>
+            <span className="text-xs text-ink-muted">{visibleRequests.length} entries</span>
           </div>
 
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Submitted student leaves">
@@ -150,14 +177,14 @@ export default function ParentLeavePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {requests.length === 0 ? (
+                {visibleRequests.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-6 text-center text-sm text-ink-muted">
                       No leave applications submitted yet.
                     </td>
                   </tr>
                 ) : (
-                  requests.map((r) => (
+                  visibleRequests.map((r) => (
                     <tr key={r.id} className="hover:bg-subtle/60">
                       <td className="py-3 px-3 text-sm font-semibold text-ink">{r.child}</td>
                       <td className="py-3 px-3 text-sm text-ink-secondary">{r.dates}</td>
@@ -178,4 +205,3 @@ export default function ParentLeavePage() {
     </AppShell>
   );
 }
-

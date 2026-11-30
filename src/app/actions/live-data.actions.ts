@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEMO_SCHOOL_ID } from "@/lib/auth";
+import { resolveScopedWardIds } from "@/lib/parent-scope";
 import { getTenantSession } from "@/lib/tenant-context";
 import type {
   AdmissionEnquiry,
@@ -30,16 +31,21 @@ async function resolveScopeSchoolId(allowPublicFallback = false): Promise<string
 }
 
 export async function getLiveStudentsAction(): Promise<Student[]> {
-  const schoolId = await resolveScopeSchoolId();
-  if (!schoolId) return [];
+  const ctx = await getTenantSession();
+  if (!ctx) return [];
   const admin = createAdminClient();
-  const { data } = await admin
+  const wardIds = await resolveScopedWardIds(admin, ctx);
+  if (wardIds !== null && wardIds.length === 0) return [];
+
+  let query = admin
     .from("students")
     .select("*, school_classes(name), parent_students(is_primary, guardians(full_name, phone, email))")
-    .eq("school_id", schoolId)
-    .is("deleted_at", null)
-    .order("full_name", { ascending: true })
-    .limit(200);
+    .eq("school_id", ctx.schoolId)
+    .is("deleted_at", null);
+  if (wardIds !== null) {
+    query = query.in("id", wardIds);
+  }
+  const { data } = await query.order("full_name", { ascending: true }).limit(200);
 
   return (data ?? []).map((s) => {
     const cls = Array.isArray(s.school_classes) ? s.school_classes[0] : s.school_classes;
@@ -275,12 +281,31 @@ export async function getLiveExamsAction(): Promise<ExamItem[]> {
 }
 
 export async function getLiveFeeTransactionsAction(): Promise<FeeTransaction[]> {
-  const schoolId = await resolveScopeSchoolId();
-  if (!schoolId) return [];
+  const ctx = await getTenantSession();
+  if (!ctx) return [];
   const admin = createAdminClient();
+  const wardIds = await resolveScopedWardIds(admin, ctx);
+  if (wardIds !== null && wardIds.length === 0) return [];
+
+  let rcpQuery = admin
+    .from("fee_receipts")
+    .select("*, students(admission_no, full_name, section_name, school_classes(name))")
+    .eq("school_id", ctx.schoolId);
+  let stuQuery = admin
+    .from("students")
+    .select("id, admission_no, full_name, section_name, fee_balance_inr, school_classes(name)")
+    .eq("school_id", ctx.schoolId)
+    .gt("fee_balance_inr", 0)
+    .is("deleted_at", null);
+
+  if (wardIds !== null) {
+    rcpQuery = rcpQuery.in("student_id", wardIds);
+    stuQuery = stuQuery.in("id", wardIds);
+  }
+
   const [rcpRes, stuRes] = await Promise.all([
-    admin.from("fee_receipts").select("*, students(admission_no, full_name, section_name, school_classes(name))").eq("school_id", schoolId).order("paid_at", { ascending: false }).limit(100),
-    admin.from("students").select("id, admission_no, full_name, section_name, fee_balance_inr, school_classes(name)").eq("school_id", schoolId).gt("fee_balance_inr", 0).is("deleted_at", null).limit(50),
+    rcpQuery.order("paid_at", { ascending: false }).limit(100),
+    stuQuery.limit(50),
   ]);
 
   const txns: FeeTransaction[] = (rcpRes.data ?? []).map((r) => {

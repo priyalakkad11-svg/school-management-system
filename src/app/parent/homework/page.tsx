@@ -1,12 +1,27 @@
+import { cookies } from "next/headers";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card, StatusBadge } from "@/components/ui/primitives";
+import { ACTIVE_CHILD_STORAGE_KEY } from "@/lib/active-child";
 import { listPortalAcademicDataAction } from "@/app/actions/academics-finance.actions";
 
+export const dynamic = "force-dynamic";
+
 export default async function ParentHomeworkPage() {
-  const res = await listPortalAcademicDataAction();
-  const homework = res.ok && res.data ? res.data.homework : [];
-  const subs = res.ok && res.data ? res.data.submissions : [];
-  const subMap = new Map(subs.map((s) => [s.assignment_id, s]));
+  const [cookieStore, res] = await Promise.all([cookies(), listPortalAcademicDataAction()]);
+  const storedChildId = cookieStore.get(ACTIVE_CHILD_STORAGE_KEY)?.value ?? "";
+  const students = res.ok && res.data ? res.data.students : [];
+  const activeWard = students.find((s) => s.id === storedChildId) ?? students[0] ?? null;
+
+  const allHomework = res.ok && res.data ? res.data.homework : [];
+  const homework = activeWard
+    ? allHomework.filter((h) => h.class_id === activeWard.class_id)
+    : allHomework;
+
+  const allSubs = res.ok && res.data ? res.data.submissions : [];
+  const wardSubs = activeWard
+    ? allSubs.filter((s) => s.student_id === activeWard.id)
+    : allSubs;
+  const subMap = new Map(wardSubs.map((s) => [s.assignment_id, s]));
 
   return (
     <AppShell
@@ -16,7 +31,10 @@ export default async function ParentHomeworkPage() {
     >
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ink">Ward Homework &amp; Submission Tracker</h2>
+          <h2 className="text-base font-bold text-ink">
+            Ward Homework &amp; Submission Tracker
+            {activeWard ? ` — ${activeWard.full_name}` : ""}
+          </h2>
           <span className="text-xs text-ink-muted">{homework.length} entries</span>
         </div>
 
@@ -32,28 +50,38 @@ export default async function ParentHomeworkPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {homework.map((hw) => {
-                const subObj = Array.isArray(hw.subjects) ? hw.subjects[0] : hw.subjects;
-                const submission = subMap.get(hw.id);
-                const status = submission?.status ?? "Pending";
-                return (
-                  <tr key={hw.id} className="hover:bg-subtle/60">
-                    <td className="py-3.5 px-4 text-sm font-semibold text-ink">
-                      {subObj?.name ?? "General"}
-                    </td>
-                    <td className="py-3.5 px-4 text-sm text-ink">{hw.title}</td>
-                    <td className="py-3.5 px-4 text-sm text-ink-secondary">{hw.due_date}</td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge tone={status === "Graded" ? "success" : status === "Submitted" ? "info" : "warning"}>
-                        {status}
-                      </StatusBadge>
-                    </td>
-                    <td className="py-3.5 px-4 text-sm font-medium text-ink">
-                      {submission?.score != null ? `${submission.score} / ${hw.max_score}` : "—"}
-                    </td>
-                  </tr>
-                );
-              })}
+              {homework.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-sm text-ink-muted">
+                    No homework assignments assigned for {activeWard ? activeWard.full_name : "this ward"}.
+                  </td>
+                </tr>
+              ) : (
+                homework.map((hw) => {
+                  const subObj = Array.isArray(hw.subjects) ? hw.subjects[0] : hw.subjects;
+                  const submission = subMap.get(hw.id);
+                  const status = submission?.status ?? "Pending";
+                  return (
+                    <tr key={hw.id} className="hover:bg-subtle/60">
+                      <td className="py-3.5 px-4 text-sm font-semibold text-ink">
+                        {subObj?.name ?? "General"}
+                      </td>
+                      <td className="py-3.5 px-4 text-sm text-ink">{hw.title}</td>
+                      <td className="py-3.5 px-4 text-sm text-ink-secondary">{hw.due_date}</td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge
+                          tone={status === "Graded" ? "success" : status === "Submitted" ? "info" : "warning"}
+                        >
+                          {status}
+                        </StatusBadge>
+                      </td>
+                      <td className="py-3.5 px-4 text-sm font-medium text-ink">
+                        {submission?.score != null ? `${submission.score} / ${hw.max_score}` : "—"}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -61,4 +89,3 @@ export default async function ParentHomeworkPage() {
     </AppShell>
   );
 }
-

@@ -1,8 +1,14 @@
 "use client";
 
 import React from "react";
+import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
+import {
+  ACTIVE_CHILD_CHANGE_EVENT,
+  pickActiveChildId,
+  setStoredActiveChildId,
+} from "@/lib/active-child";
 import {
   listPortalAcademicDataAction,
   listPortalExtraDataAction,
@@ -20,6 +26,7 @@ interface ParentAttendanceRow {
 }
 
 export default function ParentAttendancePage() {
+  const router = useRouter();
   const [childOptions, setChildOptions] = React.useState<{ label: string; value: string }[]>([]);
   const [childId, setChildId] = React.useState("");
   const [rows, setRows] = React.useState<ParentAttendanceRow[]>([]);
@@ -29,12 +36,13 @@ export default function ParentAttendancePage() {
     void Promise.all([listPortalAcademicDataAction(), listPortalExtraDataAction()]).then(([acad, extra]) => {
       if (!active) return;
       if (acad.ok && acad.data) {
-        const opts = acad.data.students.slice(0, 6).map((s) => ({
+        const opts = acad.data.students.map((s) => ({
           label: `${s.full_name} (${s.section_name})`,
           value: s.id,
         }));
         setChildOptions(opts);
-        if (opts[0]) setChildId(opts[0].value);
+        const picked = pickActiveChildId(opts.map((o) => o.value));
+        if (picked) setChildId(picked);
       }
       if (extra.ok && extra.data) {
         setRows(
@@ -51,10 +59,22 @@ export default function ParentAttendancePage() {
         );
       }
     });
+    const onChildChanged = (ev: Event) => {
+      const nextId = (ev as CustomEvent<string>).detail;
+      if (nextId) setChildId(nextId);
+    };
+    window.addEventListener(ACTIVE_CHILD_CHANGE_EVENT, onChildChanged);
     return () => {
       active = false;
+      window.removeEventListener(ACTIVE_CHILD_CHANGE_EVENT, onChildChanged);
     };
   }, []);
+
+  const handleChildChange = (nextId: string) => {
+    setChildId(nextId);
+    setStoredActiveChildId(nextId);
+    router.refresh();
+  };
 
   const visibleRows = childId ? rows.filter((r) => r.studentId === childId) : rows;
   const childLabel = childOptions.find((c) => c.value === childId)?.label ?? "Ward";
@@ -70,7 +90,7 @@ export default function ParentAttendancePage() {
           <Select
             label="Child"
             value={childId}
-            onChange={(e) => setChildId(e.target.value)}
+            onChange={(e) => handleChildChange(e.target.value)}
             options={childOptions.length ? childOptions : [{ label: "Loading...", value: "" }]}
           />
         </div>
@@ -99,17 +119,25 @@ export default function ParentAttendancePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {visibleRows.map((row) => (
-                <tr key={row.id} className="hover:bg-subtle/60">
-                  <td className="py-3.5 px-4 text-sm font-semibold text-ink">{row.date}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.day}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.gate}</td>
-                  <td className="py-3.5 px-4">
-                    <StatusBadge tone={row.tone}>{row.status}</StatusBadge>
+              {visibleRows.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-sm text-ink-muted">
+                    No attendance records found for {childLabel}.
                   </td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.note}</td>
                 </tr>
-              ))}
+              ) : (
+                visibleRows.map((row) => (
+                  <tr key={row.id} className="hover:bg-subtle/60">
+                    <td className="py-3.5 px-4 text-sm font-semibold text-ink">{row.date}</td>
+                    <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.day}</td>
+                    <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.gate}</td>
+                    <td className="py-3.5 px-4">
+                      <StatusBadge tone={row.tone}>{row.status}</StatusBadge>
+                    </td>
+                    <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.note}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -117,4 +145,3 @@ export default function ParentAttendancePage() {
     </AppShell>
   );
 }
-
