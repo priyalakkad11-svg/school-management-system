@@ -76,11 +76,13 @@ export function Modal({
   open,
   onClose,
   title,
+  size = "md",
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  size?: "md" | "lg";
   children: React.ReactNode;
 }) {
   if (!open) return null;
@@ -91,7 +93,12 @@ export function Modal({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="bg-surface border border-line rounded-none sm:rounded-lg shadow-modal w-full h-full sm:h-auto sm:max-w-lg max-h-screen overflow-y-auto p-6 flex flex-col gap-4">
+      <div
+        className={cn(
+          "bg-surface border border-line rounded-none sm:rounded-lg shadow-modal w-full h-full sm:h-auto max-h-screen sm:max-h-[90vh] overflow-y-auto p-6 flex flex-col gap-4",
+          size === "lg" ? "sm:max-w-2xl" : "sm:max-w-lg",
+        )}
+      >
         <div className="flex items-center justify-between gap-4 border-b border-line pb-3">
           <h2 className="text-lg font-semibold text-ink">{title}</h2>
           <button
