@@ -1,6 +1,8 @@
 import { InboxView } from "@/components/templates/InboxView";
 import { CommunicationService } from "@/services/school.service";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminMessagesInboxPage() {
   const threads = await CommunicationService.listMessages();
 

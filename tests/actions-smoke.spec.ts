@@ -40,6 +40,13 @@ test.describe("Live Actions & Seeded Demo Modules Verification", () => {
 
     await page.goto("/admin/staff/payroll", { waitUntil: "networkidle" });
     await expect(page.getByText("Mrs. Kavita Nair").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: /Run Monthly Payroll/i })).toBeVisible({ timeout: 10000 });
+
+    await page.goto("/admin/communication/events", { waitUntil: "networkidle" });
+    await expect(page.getByRole("button", { name: /\+ Add Campus Event/i })).toBeVisible({ timeout: 10000 });
+
+    await page.goto("/admin/exams/marks-entry", { waitUntil: "networkidle" });
+    await expect(page.getByRole("button", { name: /\+ Add New Subject/i })).toBeVisible({ timeout: 10000 });
 
     await page.goto("/admin/exams/admit-cards", { waitUntil: "networkidle" });
     await expect(page.getByText(/Admission ID:/i).first()).toBeVisible({ timeout: 10000 });
@@ -92,11 +99,18 @@ test.describe("Live Actions & Seeded Demo Modules Verification", () => {
 
     await page.goto("/student/messages", { waitUntil: "networkidle" });
     await expect(page.getByText(/Messages with Teachers/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: /New Message/i })).toBeVisible({ timeout: 10000 });
+
+    await page.goto("/student/results", { waitUntil: "networkidle" });
+    await expect(page.getByText(/Official Marks Breakdown/i).first()).toBeVisible({ timeout: 10000 });
 
     await context.clearCookies();
     await context.addCookies(loadStoredCookies("teacher"));
     await page.goto("/teacher/marks-entry", { waitUntil: "networkidle" });
-    await expect(page.getByRole("button", { name: /Save Marks/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: /\+ Add New Subject/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("button", { name: /Save Marks/i })).toBeEnabled({ timeout: 10000 });
+    await page.getByRole("button", { name: /Save Marks/i }).click();
+    await expect(page.getByText(/Saved .* marksheet entries/i).first()).toBeVisible({ timeout: 10000 });
 
     await page.goto("/teacher/timetable", { waitUntil: "networkidle" });
     await expect(page.getByText(/Monday/i).first()).toBeVisible({ timeout: 10000 });

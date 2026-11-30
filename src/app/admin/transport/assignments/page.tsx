@@ -2,16 +2,28 @@
 
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
+import { Button, Card, Input, Select, StatusBadge } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlays";
 import { getLiveRoutesAction, getLiveStudentsAction } from "@/app/actions/live-data.actions";
+import { assignStudentTransportAction } from "@/app/actions/academics-finance.actions";
 import type { Student, TransportRoute } from "@/types/domain";
 
 export default function StudentTransportAssignmentPage() {
   const { showToast } = useToast();
   const [routes, setRoutes] = React.useState<TransportRoute[]>([]);
   const [students, setStudents] = React.useState<Student[]>([]);
-  const [route, setRoute] = React.useState("");
+  const [routeId, setRouteId] = React.useState("");
+  const [studentId, setStudentId] = React.useState("");
+  const [pickupStop, setPickupStop] = React.useState("Oakridge Crossing");
+  const [saving, setSaving] = React.useState(false);
+
+  const load = React.useCallback(async () => {
+    const [rRows, sRows] = await Promise.all([getLiveRoutesAction(), getLiveStudentsAction()]);
+    setRoutes(rRows);
+    setStudents(sRows);
+    if (rRows[0]) setRouteId((p) => p || rRows[0].id);
+    if (sRows[0]) setStudentId((p) => p || sRows[0].id);
+  }, []);
 
   React.useEffect(() => {
     let active = true;
@@ -19,36 +31,70 @@ export default function StudentTransportAssignmentPage() {
       if (!active) return;
       setRoutes(rRows);
       setStudents(sRows);
-      if (rRows[0]) setRoute(`${rRows[0].code} (${rRows[0].title})`);
+      if (rRows[0]) setRouteId((p) => p || rRows[0].id);
+      if (sRows[0]) setStudentId((p) => p || sRows[0].id);
     });
     return () => {
       active = false;
     };
   }, []);
 
+  const handleAssign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!studentId || !routeId) {
+      showToast("Select both student and bus route.", "warning");
+      return;
+    }
+    setSaving(true);
+    const res = await assignStudentTransportAction({ studentId, routeId, pickupStop });
+    setSaving(false);
+    if (!res.ok) {
+      showToast(res.error ?? "Unable to save transport assignment.", "warning");
+      return;
+    }
+    showToast("Saved student transport assignment to Supabase.");
+    await load();
+  };
+
   return (
     <AppShell
       role="admin"
       title="Student Transport & Stop Allocation"
-      subtitle="Map students to morning/afternoon bus routes and auto-bill transport fees"
-      actions={
-        <Button variant="primary" onClick={() => showToast(`Updated bus stop roster for ${route || "selected route"}.`)}>
-          Save Route Manifest
-        </Button>
-      }
+      subtitle="Map students to morning/afternoon bus routes in Supabase"
     >
-      <div className="w-full sm:w-80">
-        <Select
-          label="Bus Route"
-          value={route}
-          onChange={(e) => setRoute(e.target.value)}
-          options={
-            routes.length > 0
-              ? routes.map((rt) => ({ label: `${rt.code} (${rt.title})`, value: `${rt.code} (${rt.title})` }))
-              : [{ label: "Route #01", value: "Route #01" }]
-          }
-        />
-      </div>
+      <Card className="p-5">
+        <form onSubmit={handleAssign} className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+          <Select
+            label="Student"
+            value={studentId}
+            onChange={(e) => setStudentId(e.target.value)}
+            options={
+              students.length > 0
+                ? students.map((s) => ({ label: `${s.name} (${s.admissionId})`, value: s.id }))
+                : [{ label: "Loading...", value: "" }]
+            }
+          />
+          <Select
+            label="Bus Route"
+            value={routeId}
+            onChange={(e) => setRouteId(e.target.value)}
+            options={
+              routes.length > 0
+                ? routes.map((rt) => ({ label: `${rt.code} — ${rt.title}`, value: rt.id }))
+                : [{ label: "Loading...", value: "" }]
+            }
+          />
+          <Input
+            label="Pickup Stop"
+            required
+            value={pickupStop}
+            onChange={(e) => setPickupStop(e.target.value)}
+          />
+          <Button type="submit" variant="primary" disabled={saving || !studentId || !routeId}>
+            {saving ? "Assigning..." : "Assign Route"}
+          </Button>
+        </form>
+      </Card>
 
       <Card className="p-5 flex flex-col gap-4">
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Student transport assignments">
@@ -58,8 +104,7 @@ export default function StudentTransportAssignmentPage() {
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Admission ID</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Student</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Class</th>
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Assigned Route</th>
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">RFID Pass</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Route Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -67,12 +112,11 @@ export default function StudentTransportAssignmentPage() {
                 <tr key={s.id}>
                   <td className="py-3.5 px-4 text-sm font-bold text-ink">{s.admissionId}</td>
                   <td className="py-3.5 px-4 text-sm text-ink">{s.name}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{s.className}–{s.section}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{s.transportRoute}</td>
+                  <td className="py-3.5 px-4 text-sm text-ink-secondary">
+                    {s.className}–{s.section}
+                  </td>
                   <td className="py-3.5 px-4">
-                    <StatusBadge tone={s.transportRoute.includes("Bus") ? "success" : "neutral"}>
-                      {s.transportRoute.includes("Bus") ? "Active Pass" : "Walker"}
-                    </StatusBadge>
+                    <StatusBadge tone="success">Eligible / Active</StatusBadge>
                   </td>
                 </tr>
               ))}
@@ -83,4 +127,3 @@ export default function StudentTransportAssignmentPage() {
     </AppShell>
   );
 }
-

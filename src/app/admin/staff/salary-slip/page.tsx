@@ -31,7 +31,7 @@ export default async function SalarySlipPrintPage() {
       role="admin"
       title="Employee Salary Slip"
       subtitle={`Pay Period: ${slip.month} • Ref: ${slip.bankRef}`}
-      documentHeading="OFFICIAL PAYSLIP — NOVEMBER 2026"
+      documentHeading={`OFFICIAL PAYSLIP — ${slip.month.toUpperCase()}`}
       backHref="/admin/staff/payroll"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-b border-line pb-4">

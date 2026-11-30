@@ -46,7 +46,7 @@ async function main() {
     admin.from("school_classes").select("id, name").eq("school_id", DEMO_SCHOOL_ID).is("deleted_at", null),
     admin.from("subjects").select("id, name, code").eq("school_id", DEMO_SCHOOL_ID).is("deleted_at", null),
     admin.from("academic_years").select("id, name").eq("school_id", DEMO_SCHOOL_ID).eq("status", "Active").limit(1).maybeSingle(),
-    admin.from("exams").select("id, name").eq("school_id", DEMO_SCHOOL_ID),
+    admin.from("exams").select("id, name, status").eq("school_id", DEMO_SCHOOL_ID),
     admin.from("library_books").select("id, title, accession_no").eq("school_id", DEMO_SCHOOL_ID),
     admin.from("transport_routes").select("id, name").eq("school_id", DEMO_SCHOOL_ID),
     admin.from("hostel_rooms").select("id, room_no, hostel_block").eq("school_id", DEMO_SCHOOL_ID),
@@ -62,11 +62,42 @@ async function main() {
   const subjects = subjectsRes.data ?? [];
   const ayId = ayRes.data?.id ?? null;
   const exams = examsRes.data ?? [];
+  if (!exams.some((e) => e.status !== "Published")) {
+    await admin.from("exams").insert({
+      school_id: DEMO_SCHOOL_ID,
+      academic_year_id: ayId,
+      name: "Unit Test 2 — Dec 2026",
+      term_name: "Unit Evaluation",
+      weightage_pct: 50,
+      start_date: "2026-12-18",
+      end_date: "2026-12-23",
+      status: "Scheduled",
+    });
+  }
   const books = booksRes.data ?? [];
   const routes = routesRes.data ?? [];
   const rooms = roomsRes.data ?? [];
   const homeworks = homeworkRes.data ?? [];
+  const teachers = staff.filter((s) => s.category === "Teacher");
   const slots = slotsRes.data ?? [];
+  if (slots.length === 0 && classes.length > 0 && subjects.length > 0 && teachers.length > 0) {
+    const weekdays: Array<"Mon" | "Tue" | "Wed" | "Thu" | "Fri"> = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+    await admin.from("timetable_slots").upsert(
+      weekdays.map((day, idx) => ({
+        school_id: DEMO_SCHOOL_ID,
+        class_id: classes[0].id,
+        section_name: "A",
+        day_of_week: day,
+        period_number: (idx % 3) + 1,
+        start_time: ["08:30", "09:20", "10:25"][idx % 3],
+        end_time: ["09:15", "10:05", "11:10"][idx % 3],
+        subject_id: subjects[idx % subjects.length].id,
+        teacher_id: teachers[idx % teachers.length].id,
+        room_no: `Room ${201 + idx}`,
+      })),
+      { onConflict: "school_id,class_id,section_name,day_of_week,period_number" },
+    );
+  }
   const profiles = profilesRes.data ?? [];
   const receipts = receiptsRes.data ?? [];
 
@@ -74,7 +105,6 @@ async function main() {
   const teacherProf = profiles.find((p) => p.role === "teacher") ?? profiles[0];
   const parentProf = profiles.find((p) => p.role === "parent") ?? profiles[0];
   const studentProf = profiles.find((p) => p.role === "student") ?? profiles[0];
-  const teachers = staff.filter((s) => s.category === "Teacher");
 
   const today = new Date().toISOString().slice(0, 10);
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
@@ -589,3 +619,4 @@ main().catch((err) => {
   console.error("seed:demo-full failed:", err);
   process.exit(1);
 });
+

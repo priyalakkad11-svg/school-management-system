@@ -1000,9 +1000,9 @@ export async function listPortalAcademicDataAction() {
     admin.from("students").select("*, school_classes(name)").eq("school_id", ctx.schoolId).is("deleted_at", null).order("roll_no").limit(50),
     admin.from("parent_students").select("student_id, is_primary, guardians(*)").eq("school_id", ctx.schoolId).limit(30),
     admin.from("school_classes").select("id, name, grade_order").eq("school_id", ctx.schoolId).is("deleted_at", null).order("grade_order"),
-    admin.from("subjects").select("id, name, code").eq("school_id", ctx.schoolId).is("deleted_at", null).order("name"),
+    admin.from("subjects").select("id, name, code, max_theory, max_practical").eq("school_id", ctx.schoolId).is("deleted_at", null).order("name"),
     admin.from("exams").select("*").eq("school_id", ctx.schoolId).order("start_date", { ascending: false }),
-    admin.from("exam_marks").select("*, exams(name), subjects(name), students(full_name, admission_no, roll_no)").eq("school_id", ctx.schoolId).limit(100),
+    admin.from("exam_marks").select("*, exams(name), subjects(name), students(full_name, admission_no, roll_no)").eq("school_id", ctx.schoolId).limit(500),
     admin.from("fee_receipts").select("*, students(full_name, admission_no)").eq("school_id", ctx.schoolId).order("paid_at", { ascending: false }).limit(50),
     admin.from("homework_assignments").select("*, school_classes(name), subjects(name)").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(50),
     admin.from("homework_submissions").select("*").eq("school_id", ctx.schoolId).order("submitted_at", { ascending: false }).limit(50),
@@ -1121,6 +1121,293 @@ export async function allocateHostelRoomAction(params: {
       .update({ occupied: room.occupied + 1 })
       .eq("id", params.roomId);
   }
+  revalidatePath("/admin/hostel/rooms");
+  revalidatePath("/admin/hostel/allocations");
+  return { ok: true };
+}
+
+export async function quickCreateSubjectAction(params: {
+  name: string;
+  code: string;
+  category?: string;
+  maxTheory?: number;
+  maxPractical?: number;
+}): Promise<
+  ActionResult<{ id: string; name: string; code: string; maxTheory: number; maxPractical: number }>
+> {
+  const auth = await requireTenantWrite("teacher_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+
+  const cleanName = params.name.trim();
+  const cleanCode = params.code.trim().toUpperCase();
+  if (!cleanName || !cleanCode) {
+    return { ok: false, error: "Provide both subject name and subject code." };
+  }
+
+  const maxTheory = Math.max(0, Math.min(100, Number(params.maxTheory ?? 80)));
+  const maxPractical = Math.max(0, Math.min(100, Number(params.maxPractical ?? 20)));
+
+  const { data: existing } = await auth.admin
+    .from("subjects")
+    .select("id, name, code, max_theory, max_practical")
+    .eq("school_id", auth.ctx.schoolId)
+    .eq("code", cleanCode)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (existing) {
+    return {
+      ok: true,
+      data: {
+        id: existing.id,
+        name: existing.name,
+        code: existing.code,
+        maxTheory: Number(existing.max_theory ?? 80),
+        maxPractical: Number(existing.max_practical ?? 20),
+      },
+    };
+  }
+
+  const { data: created, error } = await auth.admin
+    .from("subjects")
+    .insert({
+      school_id: auth.ctx.schoolId,
+      name: cleanName,
+      code: cleanCode,
+      category: params.category?.trim() || "Elective",
+      max_theory: maxTheory,
+      max_practical: maxPractical,
+      periods_per_week: 4,
+      status: "Active",
+    })
+    .select("id, name, code, max_theory, max_practical")
+    .single();
+
+  if (error || !created) return { ok: false, error: getErrorMessage(error, "Unable to create subject.") };
+
+  revalidatePath("/admin/setup/subjects");
+  revalidatePath("/teacher/marks-entry");
+  revalidatePath("/admin/exams/marks-entry");
+  return {
+    ok: true,
+    data: {
+      id: created.id,
+      name: created.name,
+      code: created.code,
+      maxTheory: Number(created.max_theory ?? 80),
+      maxPractical: Number(created.max_practical ?? 20),
+    },
+  };
+}
+
+export async function sendPortalMessageAction(params: {
+  recipientName: string;
+  subject: string;
+  body: string;
+}): Promise<ActionResult<{ id: string; senderName: string; timeLabel: string }>> {
+  const auth = await requireTenantWrite("any_auth");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const cleanBody = params.body.trim();
+  const cleanRecipient = params.recipientName.trim() || "School Office";
+  const cleanSubject = params.subject.trim() || "Portal Message";
+  if (!cleanBody) return { ok: false, error: "Message body cannot be empty." };
+
+  const { data, error } = await auth.admin
+    .from("messages")
+    .insert({
+      school_id: auth.ctx.schoolId,
+      sender_id: auth.ctx.userId,
+      sender_name: auth.ctx.userName,
+      recipient_name: cleanRecipient,
+      subject: cleanSubject,
+      body: cleanBody,
+      is_read: false,
+    })
+    .select("id, created_at")
+    .single();
+
+  if (error || !data) return { ok: false, error: getErrorMessage(error, "Unable to send message.") };
+
+  await dispatchCommunication({
+    schoolId: auth.ctx.schoolId,
+    channel: "In-App",
+    recipient: cleanRecipient,
+    subject: cleanSubject,
+    body: cleanBody,
+  });
+
+  revalidatePath("/admin/communication/messages");
+  revalidatePath("/teacher/messages");
+  revalidatePath("/parent/messages");
+  revalidatePath("/student/messages");
+
+  return {
+    ok: true,
+    data: {
+      id: data.id,
+      senderName: auth.ctx.userName,
+      timeLabel: new Date(data.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+    },
+  };
+}
+
+export async function createCampusEventAction(params: {
+  title: string;
+  category: string;
+  eventDate: string;
+  location: string;
+  description?: string;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("staff_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  if (!params.title.trim() || !params.eventDate.trim()) {
+    return { ok: false, error: "Event title and date are required." };
+  }
+  const { error } = await auth.admin.from("campus_events").insert({
+    school_id: auth.ctx.schoolId,
+    title: params.title.trim(),
+    category: params.category.trim() || "Event",
+    event_date: params.eventDate.trim(),
+    location: params.location.trim() || "Main Auditorium",
+    description: params.description?.trim() ?? "",
+    is_public: true,
+  });
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  revalidatePath("/admin/communication/events");
+  revalidatePath("/events");
+  revalidatePath("/student/notices");
+  revalidatePath("/parent/notices");
+  return { ok: true };
+}
+
+export async function addExamScheduleAction(params: {
+  examId: string;
+  classId: string;
+  subjectId: string;
+  examDate: string;
+  startTime: string;
+  maxMarks: number;
+  roomNo: string;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("staff_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const { error } = await auth.admin.from("exam_schedules").insert({
+    school_id: auth.ctx.schoolId,
+    exam_id: params.examId,
+    class_id: params.classId,
+    subject_id: params.subjectId,
+    exam_date: params.examDate,
+    start_time: params.startTime.trim() || "09:00 AM",
+    max_marks: Math.max(10, params.maxMarks || 100),
+    room_no: params.roomNo.trim() || "Hall A",
+  });
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  revalidatePath("/admin/exams/timetable");
+  revalidatePath("/admin/exams/admit-cards");
+  revalidatePath("/student/exams");
+  return { ok: true };
+}
+
+export async function assignStudentTransportAction(params: {
+  studentId: string;
+  routeId: string;
+  pickupStop: string;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("staff_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const { error } = await auth.admin.from("transport_assignments").upsert(
+    {
+      school_id: auth.ctx.schoolId,
+      student_id: params.studentId,
+      route_id: params.routeId,
+      pickup_stop: params.pickupStop.trim() || "Main Gate",
+      status: "Active",
+    },
+    { onConflict: "school_id,student_id" },
+  );
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  revalidatePath("/admin/transport/assignments");
+  revalidatePath("/admin/transport/routes");
+  return { ok: true };
+}
+
+export async function createTransportRouteAction(params: {
+  routeCode: string;
+  name: string;
+  stopsCsv: string;
+  monthlyFeeInr: number;
+  vehicleId?: string;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("admin_only");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const stops = params.stopsCsv
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const { error } = await auth.admin.from("transport_routes").upsert(
+    {
+      school_id: auth.ctx.schoolId,
+      route_code: params.routeCode.trim().toUpperCase(),
+      name: params.name.trim(),
+      vehicle_id: params.vehicleId || null,
+      stops,
+      monthly_fee_inr: Math.max(0, params.monthlyFeeInr || 1500),
+    },
+    { onConflict: "school_id,route_code" },
+  );
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  revalidatePath("/admin/transport/routes");
+  revalidatePath("/admin/transport/assignments");
+  return { ok: true };
+}
+
+export async function createTransportVehicleAction(params: {
+  vehicleNo: string;
+  driverName: string;
+  driverPhone: string;
+  capacity: number;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("admin_only");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const { error } = await auth.admin.from("transport_vehicles").upsert(
+    {
+      school_id: auth.ctx.schoolId,
+      vehicle_no: params.vehicleNo.trim().toUpperCase(),
+      driver_name: params.driverName.trim(),
+      driver_phone: params.driverPhone.trim(),
+      capacity: Math.max(8, params.capacity || 40),
+      status: "Active",
+    },
+    { onConflict: "school_id,vehicle_no" },
+  );
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  revalidatePath("/admin/transport/vehicles");
+  revalidatePath("/admin/transport/routes");
+  return { ok: true };
+}
+
+export async function createHostelRoomAction(params: {
+  hostelBlock: string;
+  roomNo: string;
+  roomType: string;
+  capacity: number;
+  monthlyFeeInr: number;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("admin_only");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const { error } = await auth.admin.from("hostel_rooms").upsert(
+    {
+      school_id: auth.ctx.schoolId,
+      hostel_block: params.hostelBlock.trim(),
+      room_no: params.roomNo.trim().toUpperCase(),
+      room_type: params.roomType.trim() || "4-Bed Shared",
+      capacity: Math.max(1, params.capacity || 4),
+      occupied: 0,
+      monthly_fee_inr: Math.max(0, params.monthlyFeeInr || 4500),
+    },
+    { onConflict: "school_id,hostel_block,room_no" },
+  );
+  if (error) return { ok: false, error: getErrorMessage(error) };
   revalidatePath("/admin/hostel/rooms");
   revalidatePath("/admin/hostel/allocations");
   return { ok: true };

@@ -1,10 +1,11 @@
 "use client";
 
 import React from "react";
-import { Send } from "lucide-react";
+import { Plus, Send } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Avatar, Button, Card, StatusBadge } from "@/components/ui/primitives";
-import { useToast } from "@/components/ui/overlays";
+import { Avatar, Button, Card, Input, StatusBadge, Textarea } from "@/components/ui/primitives";
+import { Modal, useToast } from "@/components/ui/overlays";
+import { sendPortalMessageAction } from "@/app/actions/academics-finance.actions";
 import type { PortalRole } from "@/lib/routes";
 import type { MessageThread } from "@/types/domain";
 import { cn } from "@/lib/utils";
@@ -24,32 +25,100 @@ export function InboxView({
   const [threads, setThreads] = React.useState(initialThreads);
   const [selectedId, setSelectedId] = React.useState(initialThreads[0]?.id ?? "");
   const [replyText, setReplyText] = React.useState("");
+  const [sending, setSending] = React.useState(false);
+
+  const [composeOpen, setComposeOpen] = React.useState(false);
+  const [recipient, setRecipient] = React.useState("Mrs. Kavita Nair");
+  const [subject, setSubject] = React.useState("Academic Follow-up");
+  const [composeBody, setComposeBody] = React.useState("");
 
   const activeThread = threads.find((t) => t.id === selectedId) ?? threads[0];
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = replyText.trim();
     if (!clean || !activeThread) return;
+    setSending(true);
+    const res = await sendPortalMessageAction({
+      recipientName: activeThread.participant,
+      subject: activeThread.roleLabel,
+      body: clean,
+    });
+    setSending(false);
+    if (!res.ok || !res.data) {
+      showToast(res.error ?? "Unable to send message.", "warning");
+      return;
+    }
+    const { senderName, timeLabel } = res.data;
     setThreads((prev) =>
       prev.map((t) =>
         t.id === activeThread.id
           ? {
               ...t,
               preview: clean,
-              time: "Just now",
+              time: timeLabel,
               unread: false,
-              messages: [...t.messages, { sender: "You", text: clean, time: "Just now", self: true }],
+              messages: [...t.messages, { sender: senderName, text: clean, time: timeLabel, self: true }],
             }
           : t,
       ),
     );
     setReplyText("");
-    showToast(`Reply sent to ${activeThread.participant}`);
+    showToast(`Reply saved & sent to ${activeThread.participant}.`);
+  };
+
+  const handleCompose = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recipient.trim() || !composeBody.trim()) {
+      showToast("Recipient and message body are required.", "warning");
+      return;
+    }
+    setSending(true);
+    const res = await sendPortalMessageAction({
+      recipientName: recipient,
+      subject,
+      body: composeBody,
+    });
+    setSending(false);
+    if (!res.ok || !res.data) {
+      showToast(res.error ?? "Unable to send message.", "warning");
+      return;
+    }
+    const newThread: MessageThread = {
+      id: res.data.id,
+      participant: recipient.trim(),
+      roleLabel: subject.trim() || "Direct Message",
+      preview: composeBody.trim().slice(0, 64),
+      time: res.data.timeLabel,
+      unread: false,
+      messages: [
+        {
+          sender: res.data.senderName,
+          text: composeBody.trim(),
+          time: res.data.timeLabel,
+          self: true,
+        },
+      ],
+    };
+    setThreads((prev) => [newThread, ...prev]);
+    setSelectedId(newThread.id);
+    setComposeBody("");
+    setComposeOpen(false);
+    showToast(`Message sent to ${recipient.trim()} and saved in Supabase.`);
   };
 
   return (
-    <AppShell role={role} title={title} subtitle={subtitle}>
+    <AppShell
+      role={role}
+      title={title}
+      subtitle={subtitle}
+      actions={
+        <Button variant="primary" onClick={() => setComposeOpen(true)}>
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          <span>New Message</span>
+        </Button>
+      }
+    >
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="p-4 flex flex-col gap-2">
           <h2 className="text-sm font-bold text-ink px-2 pb-2 border-b border-line">
@@ -135,15 +204,48 @@ export function InboxView({
                   onChange={(e) => setReplyText(e.target.value)}
                   className="min-h-11 flex-1 rounded-md bg-subtle border border-line px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-2 focus:outline-offset-0 focus:outline-line-focus"
                 />
-                <Button type="submit" variant="primary">
+                <Button type="submit" variant="primary" disabled={sending}>
                   <Send className="w-4 h-4" aria-hidden="true" />
-                  <span>Send</span>
+                  <span>{sending ? "Sending..." : "Send"}</span>
                 </Button>
               </form>
             </>
-          ) : null}
+          ) : (
+            <div className="m-auto text-sm text-ink-muted text-center">
+              No messages yet. Click <strong>New Message</strong> to start a conversation.
+            </div>
+          )}
         </Card>
       </div>
+
+      <Modal open={composeOpen} onClose={() => setComposeOpen(false)} title="Compose New Message">
+        <form onSubmit={handleCompose} className="flex flex-col gap-3">
+          <Input
+            label="Recipient"
+            placeholder="e.g., Principal Office or Mrs. Kavita Nair"
+            required
+            value={recipient}
+            onChange={(e) => setRecipient(e.target.value)}
+          />
+          <Input
+            label="Subject"
+            placeholder="e.g., Doubt Session / Fee Clarification"
+            required
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+          />
+          <Textarea
+            label="Message"
+            rows={4}
+            required
+            value={composeBody}
+            onChange={(e) => setComposeBody(e.target.value)}
+          />
+          <Button type="submit" variant="primary" disabled={sending}>
+            {sending ? "Sending..." : "Send Message"}
+          </Button>
+        </form>
+      </Modal>
     </AppShell>
   );
 }
