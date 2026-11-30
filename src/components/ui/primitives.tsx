@@ -141,9 +141,11 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   hint?: string;
 }
 
-export function Input({ label, error, hint, id, className, ...props }: InputProps) {
+export function Input({ label, error, hint, id, className, autoComplete, type, ...props }: InputProps) {
   const generatedId = React.useId();
   const inputId = id ?? generatedId;
+  const resolvedAutoComplete =
+    autoComplete ?? (type === "email" || type === "password" ? undefined : "off");
   return (
     <div className="flex flex-col gap-1.5 w-full">
       {label ? (
@@ -153,6 +155,8 @@ export function Input({ label, error, hint, id, className, ...props }: InputProp
       ) : null}
       <input
         id={inputId}
+        type={type}
+        autoComplete={resolvedAutoComplete}
         className={cn(
           "min-h-11 w-full rounded-md bg-surface border border-line px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-2 focus:outline-offset-0 focus:outline-line-focus",
           error && "border-danger",

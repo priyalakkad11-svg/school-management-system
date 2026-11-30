@@ -2,11 +2,11 @@
 
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Button, Card, Input, Select, StatusBadge } from "@/components/ui/primitives";
-import { Modal, useToast } from "@/components/ui/overlays";
+import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
+import { useToast } from "@/components/ui/overlays";
+import { AddSubjectModal } from "@/components/exams/AddSubjectModal";
 import {
   listPortalAcademicDataAction,
-  quickCreateSubjectAction,
   saveExamMarksAction,
 } from "@/app/actions/academics-finance.actions";
 
@@ -68,13 +68,7 @@ export default function TeacherMarksEntryPage() {
   const [subjectId, setSubjectId] = React.useState("");
   const [drafts, setDrafts] = React.useState<Record<string, { theory?: number; internal?: number }>>({});
   const [saving, setSaving] = React.useState(false);
-
   const [subjectModalOpen, setSubjectModalOpen] = React.useState(false);
-  const [newSubName, setNewSubName] = React.useState("");
-  const [newSubCode, setNewSubCode] = React.useState("");
-  const [newSubTheory, setNewSubTheory] = React.useState("80");
-  const [newSubPractical, setNewSubPractical] = React.useState("20");
-  const [creatingSub, setCreatingSub] = React.useState(false);
 
   const applyPayload = React.useCallback(
     (
@@ -183,32 +177,6 @@ export default function TeacherMarksEntryPage() {
     }
     showToast(`Saved ${rows.length} marksheet entries for ${activeSubject?.name ?? "subject"}.`, "success");
     await loadData(subjectId);
-  };
-
-  const handleCreateSubject = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSubName.trim() || !newSubCode.trim()) {
-      showToast("Enter both subject name and code.", "warning");
-      return;
-    }
-    setCreatingSub(true);
-    const res = await quickCreateSubjectAction({
-      name: newSubName,
-      code: newSubCode,
-      category: "Elective",
-      maxTheory: Number(newSubTheory) || 80,
-      maxPractical: Number(newSubPractical) || 20,
-    });
-    setCreatingSub(false);
-    if (!res.ok || !res.data) {
-      showToast(res.error ?? "Unable to add subject.", "warning");
-      return;
-    }
-    showToast(`Added subject ${res.data.name} (${res.data.code}) — enter marks below.`);
-    setSubjectModalOpen(false);
-    setNewSubName("");
-    setNewSubCode("");
-    await loadData(res.data.id);
   };
 
   const savedCount = rows.filter((r) => r.saved).length;
@@ -351,45 +319,11 @@ export default function TeacherMarksEntryPage() {
         </div>
       </Card>
 
-      <Modal
+      <AddSubjectModal
         open={subjectModalOpen}
         onClose={() => setSubjectModalOpen(false)}
-        title="Add New Subject for Marks Entry"
-      >
-        <form onSubmit={handleCreateSubject} className="flex flex-col gap-3">
-          <Input
-            label="Subject Name"
-            placeholder="e.g., Robotics & Coding"
-            required
-            value={newSubName}
-            onChange={(e) => setNewSubName(e.target.value)}
-          />
-          <Input
-            label="Subject Code"
-            placeholder="e.g., ROB-101"
-            required
-            value={newSubCode}
-            onChange={(e) => setNewSubCode(e.target.value)}
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label="Max Theory Marks"
-              type="number"
-              value={newSubTheory}
-              onChange={(e) => setNewSubTheory(e.target.value)}
-            />
-            <Input
-              label="Max Internal Marks"
-              type="number"
-              value={newSubPractical}
-              onChange={(e) => setNewSubPractical(e.target.value)}
-            />
-          </div>
-          <Button type="submit" variant="primary" disabled={creatingSub}>
-            {creatingSub ? "Creating..." : "Create & Select Subject"}
-          </Button>
-        </form>
-      </Modal>
+        onCreated={loadData}
+      />
     </AppShell>
   );
 }
