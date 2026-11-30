@@ -249,7 +249,7 @@ export interface MessageThread {
   preview: string;
   time: string;
   unread: boolean;
-  messages: { sender: string; text: string; time: string; self: boolean }[];
+  messages: { id?: string; sender: string; text: string; time: string; self: boolean }[];
 }
 
 export interface ComplaintTicket {

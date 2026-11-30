@@ -521,32 +521,78 @@ export async function getLiveNotificationsAction(): Promise<NotificationItem[]> 
 }
 
 export async function getLiveMessagesAction(): Promise<MessageThread[]> {
-  const schoolId = await resolveScopeSchoolId();
-  if (!schoolId) return [];
+  const ctx = await getTenantSession();
+  if (!ctx) return [];
   const admin = createAdminClient();
   const { data } = await admin
     .from("messages")
     .select("*")
-    .eq("school_id", schoolId)
-    .order("created_at", { ascending: false })
-    .limit(30);
+    .eq("school_id", ctx.schoolId)
+    .order("created_at", { ascending: true })
+    .limit(100);
 
-  return (data ?? []).map((m) => ({
-    id: m.id,
-    participant: m.sender_name,
-    roleLabel: m.subject,
-    preview: m.body.slice(0, 64),
-    time: new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
-    unread: !m.is_read,
-    messages: [
-      {
-        sender: m.sender_name,
-        text: m.body,
-        time: new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
-        self: false,
-      },
-    ],
-  }));
+  const threadMap = new Map<
+    string,
+    {
+      id: string;
+      participant: string;
+      roleLabel: string;
+      latestTs: number;
+      unread: boolean;
+      messages: MessageThread["messages"];
+    }
+  >();
+
+  for (const m of data ?? []) {
+    const isSelf =
+      (m.sender_id !== null && m.sender_id === ctx.userId) || m.sender_name === ctx.userName;
+    const counterparty = isSelf ? m.recipient_name : m.sender_name;
+    const key = `${counterparty.trim().toLowerCase()}::${m.subject.trim().toLowerCase()}`;
+    const timeLabel = new Date(m.created_at).toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const ts = new Date(m.created_at).getTime();
+
+    const existing = threadMap.get(key);
+    const msgEntry = {
+      id: m.id,
+      sender: m.sender_name,
+      text: m.body,
+      time: timeLabel,
+      self: isSelf,
+    };
+
+    if (existing) {
+      existing.messages.push(msgEntry);
+      existing.latestTs = Math.max(existing.latestTs, ts);
+      if (!isSelf && !m.is_read) existing.unread = true;
+    } else {
+      threadMap.set(key, {
+        id: m.id,
+        participant: counterparty,
+        roleLabel: m.subject,
+        latestTs: ts,
+        unread: !isSelf && !m.is_read,
+        messages: [msgEntry],
+      });
+    }
+  }
+
+  return Array.from(threadMap.values())
+    .sort((a, b) => b.latestTs - a.latestTs)
+    .map((t) => {
+      const last = t.messages[t.messages.length - 1];
+      return {
+        id: t.id,
+        participant: t.participant,
+        roleLabel: t.roleLabel,
+        preview: (last?.text ?? "").slice(0, 64),
+        time: last?.time ?? "",
+        unread: t.unread,
+        messages: t.messages,
+      };
+    });
 }
 
 export async function getLiveEventsAction(allowPublic = false) {

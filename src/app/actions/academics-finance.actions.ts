@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isSchoolAdminRole } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errors";
 import { getIndianFinancialYear } from "@/lib/saas-pricing";
 import { dispatchCommunication } from "@/lib/comms-adapter";
@@ -1638,6 +1639,90 @@ export async function sendPortalMessageAction(params: {
       timeLabel: new Date(data.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
     },
   };
+}
+
+export async function updatePortalMessageAction(params: {
+  id: string;
+  body: string;
+}): Promise<ActionResult<{ id: string; body: string }>> {
+  const auth = await requireTenantWrite("any_auth");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const cleanBody = params.body.trim();
+  if (!params.id || !cleanBody) {
+    return { ok: false, error: "Message ID and content cannot be empty." };
+  }
+
+  const { data: existing, error: fetchErr } = await auth.admin
+    .from("messages")
+    .select("id, sender_id, sender_name")
+    .eq("id", params.id)
+    .eq("school_id", auth.ctx.schoolId)
+    .maybeSingle();
+  if (fetchErr || !existing) {
+    return { ok: false, error: getErrorMessage(fetchErr, "Message not found.") };
+  }
+
+  const isOwner =
+    existing.sender_id === auth.ctx.userId ||
+    existing.sender_name === auth.ctx.userName ||
+    isSchoolAdminRole(auth.ctx.role);
+  if (!isOwner) {
+    return { ok: false, error: "You can only edit messages you sent." };
+  }
+
+  const { error: updateErr } = await auth.admin
+    .from("messages")
+    .update({ body: cleanBody })
+    .eq("id", params.id)
+    .eq("school_id", auth.ctx.schoolId);
+
+  if (updateErr) return { ok: false, error: getErrorMessage(updateErr, "Unable to update message.") };
+
+  revalidatePath("/admin/communication/messages");
+  revalidatePath("/teacher/messages");
+  revalidatePath("/parent/messages");
+  revalidatePath("/student/messages");
+
+  return { ok: true, data: { id: params.id, body: cleanBody } };
+}
+
+export async function deletePortalMessageAction(id: string): Promise<ActionResult> {
+  const auth = await requireTenantWrite("any_auth");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  if (!id) return { ok: false, error: "Message ID is required." };
+
+  const { data: existing, error: fetchErr } = await auth.admin
+    .from("messages")
+    .select("id, sender_id, sender_name")
+    .eq("id", id)
+    .eq("school_id", auth.ctx.schoolId)
+    .maybeSingle();
+  if (fetchErr || !existing) {
+    return { ok: false, error: getErrorMessage(fetchErr, "Message not found.") };
+  }
+
+  const isOwner =
+    existing.sender_id === auth.ctx.userId ||
+    existing.sender_name === auth.ctx.userName ||
+    isSchoolAdminRole(auth.ctx.role);
+  if (!isOwner) {
+    return { ok: false, error: "You can only delete messages you sent." };
+  }
+
+  const { error: delErr } = await auth.admin
+    .from("messages")
+    .delete()
+    .eq("id", id)
+    .eq("school_id", auth.ctx.schoolId);
+
+  if (delErr) return { ok: false, error: getErrorMessage(delErr, "Unable to delete message.") };
+
+  revalidatePath("/admin/communication/messages");
+  revalidatePath("/teacher/messages");
+  revalidatePath("/parent/messages");
+  revalidatePath("/student/messages");
+
+  return { ok: true };
 }
 
 export async function createCampusEventAction(params: {
