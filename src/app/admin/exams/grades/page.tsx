@@ -1,26 +1,56 @@
 "use client";
 
+import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, StatusBadge } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlays";
-import { saveGradeScaleBandAction } from "@/app/actions/academics-finance.actions";
+import {
+  listExamsAndScalesAction,
+  saveGradeScaleBandAction,
+} from "@/app/actions/academics-finance.actions";
 
-const GRADE_BANDS = [
-  { grade: "A+", range: "91% – 100%", gp: "10.0", remark: "Distinction / Exemplary", tone: "success" as const },
-  { grade: "A", range: "81% – 90%", gp: "9.0", remark: "Merit / Very Good", tone: "success" as const },
-  { grade: "B+", range: "71% – 80%", gp: "8.0", remark: "Above Average", tone: "info" as const },
-  { grade: "B", range: "61% – 70%", gp: "7.0", remark: "Proficient", tone: "info" as const },
-  { grade: "C", range: "41% – 60%", gp: "5.5", remark: "Needs Practice", tone: "warning" as const },
-  { grade: "E", range: "Below 33%", gp: "0.0", remark: "Compartment / Retest", tone: "danger" as const },
-];
+interface GradeBand {
+  id: string;
+  grade: string;
+  range: string;
+  gp: string;
+  remark: string;
+  tone: "success" | "info" | "warning" | "danger";
+}
 
 export default function GradeSystemSettingsPage() {
   const { showToast } = useToast();
+  const [bands, setBands] = React.useState<GradeBand[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    void listExamsAndScalesAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setBands(
+        res.data.scales.map((s) => {
+          const min = Number(s.min_percent);
+          const tone: GradeBand["tone"] =
+            min >= 80 ? "success" : min >= 60 ? "info" : min >= 33 ? "warning" : "danger";
+          return {
+            id: s.id,
+            grade: s.grade,
+            range: `${s.min_percent}% – ${s.max_percent}%`,
+            gp: String(s.grade_point),
+            remark: s.remark,
+            tone,
+          };
+        }),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <AppShell
       role="admin"
-      title="CBSE 9-Point Grade Scale Configuration"
+      title="CBSE Grade Scale Configuration"
       subtitle="Define percentage boundaries, GPA weights, and automatic transcript remarks"
       actions={
         <Button
@@ -53,8 +83,8 @@ export default function GradeSystemSettingsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {GRADE_BANDS.map((band) => (
-                <tr key={band.grade} className="hover:bg-subtle/60">
+              {bands.map((band) => (
+                <tr key={band.id} className="hover:bg-subtle/60">
                   <td className="py-3.5 px-4">
                     <StatusBadge tone={band.tone}>{band.grade}</StatusBadge>
                   </td>

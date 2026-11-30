@@ -1,31 +1,109 @@
-import { PrintView } from "@/components/templates/PrintView";
-import { StatusBadge } from "@/components/ui/primitives";
+"use client";
 
-const SUBJECT_MARKS = [
-  { sub: "Mathematics (041)", th: 74, pr: 19, total: 93, grade: "A+" },
-  { sub: "Science (086)", th: 72, pr: 19, total: 91, grade: "A+" },
-  { sub: "English Lang & Lit (184)", th: 70, pr: 18, total: 88, grade: "A" },
-  { sub: "Social Science (087)", th: 71, pr: 18, total: 89, grade: "A" },
-  { sub: "Computer Applications (165)", th: 48, pr: 49, total: 97, grade: "A+" },
-];
+import React from "react";
+import { PrintView } from "@/components/templates/PrintView";
+import { Select, StatusBadge } from "@/components/ui/primitives";
+import { listPortalAcademicDataAction } from "@/app/actions/academics-finance.actions";
+
+interface StudentRow {
+  id: string;
+  full_name: string;
+  admission_no: string;
+  roll_no: string;
+  section_name: string;
+  school_classes?: { name: string } | { name: string }[] | null;
+}
+
+interface MarkRow {
+  id: string;
+  student_id: string;
+  theory_marks: number;
+  practical_marks: number;
+  max_marks: number;
+  grade: string;
+  exams?: { name: string } | { name: string }[] | null;
+  subjects?: { name: string } | { name: string }[] | null;
+}
 
 export default function AdminReportCardPrintPage() {
+  const [students, setStudents] = React.useState<StudentRow[]>([]);
+  const [marks, setMarks] = React.useState<MarkRow[]>([]);
+  const [selectedId, setSelectedId] = React.useState("");
+
+  React.useEffect(() => {
+    let active = true;
+    void listPortalAcademicDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      const stuList = res.data.students as StudentRow[];
+      const markList = res.data.marks as MarkRow[];
+      setStudents(stuList);
+      setMarks(markList);
+      const withMarks = stuList.find((s) => markList.some((m) => m.student_id === s.id));
+      setSelectedId((withMarks ?? stuList[0])?.id ?? "");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const student = students.find((s) => s.id === selectedId) ?? students[0];
+  const studentMarks = marks.filter((m) => m.student_id === student?.id);
+  const className = student?.school_classes
+    ? Array.isArray(student.school_classes)
+      ? student.school_classes[0]?.name
+      : student.school_classes.name
+    : "Class 10";
+
+  const totalObtained = studentMarks.reduce(
+    (sum, m) => sum + Number(m.theory_marks) + Number(m.practical_marks),
+    0,
+  );
+  const totalMax = studentMarks.reduce((sum, m) => sum + Number(m.max_marks || 100), 0);
+  const pct = totalMax > 0 ? ((totalObtained / totalMax) * 100).toFixed(1) : "0.0";
+
   return (
     <PrintView
       role="admin"
       title="Official Student Report Card (Print / PDF)"
-      subtitle="Term 1 Assessment • Class 10–A"
-      documentHeading="OFFICIAL ACADEMIC TRANSCRIPT — TERM 1"
+      subtitle={`Official Academic Transcript • ${className}–${student?.section_name ?? "A"}`}
+      documentHeading="OFFICIAL ACADEMIC TRANSCRIPT"
       backHref="/admin/exams/results"
     >
+      {students.length > 0 ? (
+        <div className="print:hidden w-full sm:w-72">
+          <Select
+            label="Select Student"
+            value={selectedId}
+            onChange={(e) => setSelectedId(e.target.value)}
+            options={students.map((s) => ({
+              label: `${s.full_name} (${s.admission_no})`,
+              value: s.id,
+            }))}
+          />
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm border-b border-line pb-4">
         <div>
-          <div><span className="text-ink-secondary">Student:</span> <strong>Aarav Rajesh Sharma</strong></div>
-          <div><span className="text-ink-secondary">Admission ID:</span> ADM-2026-0142 • Roll #01</div>
+          <div>
+            <span className="text-ink-secondary">Student:</span>{" "}
+            <strong>{student?.full_name ?? "Loading..."}</strong>
+          </div>
+          <div>
+            <span className="text-ink-secondary">Admission ID:</span> {student?.admission_no ?? "—"} • Roll #
+            {student?.roll_no ?? "—"}
+          </div>
         </div>
         <div className="sm:text-right">
-          <div><span className="text-ink-secondary">Class &amp; Section:</span> <strong>Class 10–A</strong></div>
-          <div><span className="text-ink-secondary">Attendance:</span> 138 / 143 Days (96.5%)</div>
+          <div>
+            <span className="text-ink-secondary">Class &amp; Section:</span>{" "}
+            <strong>
+              {className}–{student?.section_name ?? "A"}
+            </strong>
+          </div>
+          <div>
+            <span className="text-ink-secondary">Subjects Evaluated:</span> {studentMarks.length}
+          </div>
         </div>
       </div>
 
@@ -36,31 +114,47 @@ export default function AdminReportCardPrintPage() {
               <th className="py-2.5 px-3 text-xs font-semibold text-ink-secondary">Subject</th>
               <th className="py-2.5 px-3 text-xs font-semibold text-ink-secondary">Theory</th>
               <th className="py-2.5 px-3 text-xs font-semibold text-ink-secondary">Internal</th>
-              <th className="py-2.5 px-3 text-xs font-semibold text-ink-secondary">Total (100)</th>
+              <th className="py-2.5 px-3 text-xs font-semibold text-ink-secondary">Total</th>
               <th className="py-2.5 px-3 text-xs font-semibold text-ink-secondary">Grade</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {SUBJECT_MARKS.map((m) => (
-              <tr key={m.sub}>
-                <td className="py-3 px-3 text-sm font-medium text-ink">{m.sub}</td>
-                <td className="py-3 px-3 text-sm text-ink-secondary">{m.th}</td>
-                <td className="py-3 px-3 text-sm text-ink-secondary">{m.pr}</td>
-                <td className="py-3 px-3 text-sm font-bold text-ink">{m.total}</td>
-                <td className="py-3 px-3">
-                  <StatusBadge tone="success">{m.grade}</StatusBadge>
+            {studentMarks.map((m) => {
+              const sub = Array.isArray(m.subjects) ? m.subjects[0]?.name : m.subjects?.name;
+              const tot = Number(m.theory_marks) + Number(m.practical_marks);
+              return (
+                <tr key={m.id}>
+                  <td className="py-3 px-3 text-sm font-medium text-ink">{sub ?? "Subject"}</td>
+                  <td className="py-3 px-3 text-sm text-ink-secondary">{m.theory_marks}</td>
+                  <td className="py-3 px-3 text-sm text-ink-secondary">{m.practical_marks}</td>
+                  <td className="py-3 px-3 text-sm font-bold text-ink">
+                    {tot} / {m.max_marks}
+                  </td>
+                  <td className="py-3 px-3">
+                    <StatusBadge tone={m.grade === "E" ? "danger" : "success"}>{m.grade}</StatusBadge>
+                  </td>
+                </tr>
+              );
+            })}
+            {studentMarks.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="py-4 px-3 text-sm text-ink-muted">
+                  No marks entered for the selected student yet.
                 </td>
               </tr>
-            ))}
+            ) : null}
           </tbody>
         </table>
       </div>
 
       <div className="rounded-lg bg-brand-soft p-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span><strong>Grand Total:</strong> 458 / 500 (91.6%) • Rank #2 / 40</span>
-        <StatusBadge tone="success">Promoted / Distinction</StatusBadge>
+        <span>
+          <strong>Grand Total:</strong> {totalObtained} / {totalMax} ({pct}%)
+        </span>
+        <StatusBadge tone={Number(pct) >= 33 ? "success" : "warning"}>
+          {Number(pct) >= 75 ? "Distinction" : Number(pct) >= 33 ? "Promoted" : "Pending"}
+        </StatusBadge>
       </div>
     </PrintView>
   );
 }
-

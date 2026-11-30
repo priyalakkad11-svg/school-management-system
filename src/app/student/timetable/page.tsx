@@ -1,27 +1,56 @@
+"use client";
+
+import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card } from "@/components/ui/primitives";
+import { listTeacherAllocationsAndSubsAction } from "@/app/actions/students-staff.actions";
 
-const SCHEDULE = [
-  { day: "Monday", p1: "Mathematics", p2: "Physics", p3: "English", p4: "Comp. Science", p5: "Chemistry" },
-  { day: "Tuesday", p1: "History", p2: "Mathematics", p3: "Biology", p4: "Hindi / French", p5: "P.E. / Sports" },
-  { day: "Wednesday", p1: "Mathematics", p2: "Chemistry", p3: "Physics Lab", p4: "Physics Lab", p5: "English" },
-  { day: "Thursday", p1: "Geography", p2: "Mathematics", p3: "Comp. Science", p4: "English", p5: "Art & Design" },
-  { day: "Friday", p1: "Physics", p2: "Chemistry", p3: "Mathematics", p4: "Library", p5: "Club Hour" },
+interface SlotItem {
+  id: string;
+  day_of_week: string;
+  period_number: number;
+  subjects?: { name: string } | { name: string }[] | null;
+}
+
+const WEEKDAYS = [
+  { code: "Mon", label: "Monday" },
+  { code: "Tue", label: "Tuesday" },
+  { code: "Wed", label: "Wednesday" },
+  { code: "Thu", label: "Thursday" },
+  { code: "Fri", label: "Friday" },
 ];
 
 export default function StudentTimetablePage() {
+  const [slots, setSlots] = React.useState<SlotItem[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    void listTeacherAllocationsAndSubsAction().then((res) => {
+      if (active && res.ok && res.data) {
+        setSlots(res.data.slots as SlotItem[]);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const periodSubject = (dayCode: string, period: number) => {
+    const match = slots.find((s) => s.day_of_week === dayCode && s.period_number === period);
+    if (!match) return "Self Study / Club";
+    return (Array.isArray(match.subjects) ? match.subjects[0]?.name : match.subjects?.name) ?? "Subject";
+  };
+
   return (
     <AppShell
       role="student"
-      title="Class 10–A Weekly Timetable"
-      subtitle="Class 10–A Schedule • Class Teacher: Mrs. Kavita Nair"
+      title="Weekly Class Timetable"
+      subtitle="Live school timetable slots published by Administration"
     >
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ink">
-            Class 10–A Schedule • Class Teacher: Mrs. Kavita Nair
-          </h2>
-          <span className="text-xs text-ink-muted">5 entries</span>
+          <h2 className="text-base font-bold text-ink">Monday – Friday Weekly Schedule</h2>
+          <span className="text-xs text-ink-muted">{slots.length} live slots</span>
         </div>
 
         <div className="hidden md:block overflow-x-auto" tabIndex={0} role="region" aria-label="Weekly class timetable">
@@ -37,14 +66,14 @@ export default function StudentTimetablePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {SCHEDULE.map((row) => (
-                <tr key={row.day} className="hover:bg-subtle/60">
-                  <td className="py-3.5 px-4 text-sm font-bold text-ink">{row.day}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p1}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p2}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p3}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p4}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p5}</td>
+              {WEEKDAYS.map((day) => (
+                <tr key={day.code} className="hover:bg-subtle/60">
+                  <td className="py-3.5 px-4 text-sm font-bold text-ink">{day.label}</td>
+                  {[1, 2, 3, 4, 5].map((p) => (
+                    <td key={`${day.code}-${p}`} className="py-3.5 px-4 text-sm text-ink-secondary">
+                      {periodSubject(day.code, p)}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -52,11 +81,11 @@ export default function StudentTimetablePage() {
         </div>
 
         <div className="md:hidden flex flex-col gap-3">
-          {SCHEDULE.map((row) => (
-            <div key={row.day} className="rounded-md border border-line p-4 flex flex-col gap-1.5">
-              <div className="text-sm font-bold text-ink">{row.day}</div>
+          {WEEKDAYS.map((day) => (
+            <div key={day.code} className="rounded-md border border-line p-4 flex flex-col gap-1.5">
+              <div className="text-sm font-bold text-ink">{day.label}</div>
               <p className="text-xs text-ink-secondary">
-                {row.p1} • {row.p2} • {row.p3} • {row.p4} • {row.p5}
+                {[1, 2, 3, 4, 5].map((p) => periodSubject(day.code, p)).join(" • ")}
               </p>
             </div>
           ))}
@@ -65,4 +94,3 @@ export default function StudentTimetablePage() {
     </AppShell>
   );
 }
-

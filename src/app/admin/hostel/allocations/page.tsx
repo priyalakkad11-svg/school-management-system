@@ -1,10 +1,44 @@
 "use client";
 
+import React from "react";
+import { useRouter } from "next/navigation";
 import { FormPage } from "@/components/templates/FormPage";
+import { getLiveStudentsAction } from "@/app/actions/live-data.actions";
+import { allocateHostelRoomAction, listP1OperationsDataAction } from "@/app/actions/academics-finance.actions";
+import type { Student } from "@/types/domain";
+
+interface RoomRow {
+  id: string;
+  hostel_block: string;
+  room_no: string;
+  capacity: number;
+  occupied: number;
+}
 
 export default function HostelRoomAllocationPage() {
+  const router = useRouter();
+  const [students, setStudents] = React.useState<Student[]>([]);
+  const [rooms, setRooms] = React.useState<RoomRow[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    void Promise.all([getLiveStudentsAction(), listP1OperationsDataAction()]).then(([stuList, ops]) => {
+      if (!active) return;
+      setStudents(stuList);
+      if (ops.ok && ops.data) {
+        setRooms(ops.data.rooms as RoomRow[]);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const ready = students.length > 0 && rooms.length > 0;
+
   return (
     <FormPage
+      key={ready ? "ready" : "loading"}
       role="admin"
       title="Hostel Bed & Room Allocation"
       subtitle="Assign residential students to open hostel beds and trigger mess billing"
@@ -12,42 +46,55 @@ export default function HostelRoomAllocationPage() {
       cancelHref="/admin/hostel/rooms"
       submitLabel="Confirm Room Allocation"
       initialValues={{
-        student: "Devansh Patel (ADM-2026-0144 • Class 10–A)",
-        room: "EB-102 • Boys Wing — Emerald Bhavan (1 Bed Open)",
-        messPlan: "Full Board (Breakfast + Lunch + Dinner)",
-        moveInDate: "2026-12-01",
+        studentId: students[0]?.id ?? "",
+        roomId: rooms[0]?.id ?? "",
+        bedLabel: "Bed B",
+        moveInDate: new Date().toISOString().slice(0, 10),
       }}
       fields={[
         {
-          name: "student",
+          name: "studentId",
           label: "Student",
           type: "select",
-          options: [
-            { label: "Devansh Patel (ADM-2026-0144 • Class 10–A)", value: "Devansh Patel (ADM-2026-0144 • Class 10–A)" },
-            { label: "Kabir Joshi (ADM-2026-0146 • Class 10–B)", value: "Kabir Joshi (ADM-2026-0146 • Class 10–B)" },
-          ],
+          options:
+            students.length > 0
+              ? students.map((s) => ({
+                  label: `${s.name} (${s.admissionId})`,
+                  value: s.id,
+                }))
+              : [{ label: "Loading students...", value: "" }],
         },
         {
-          name: "room",
+          name: "roomId",
           label: "Available Room",
           type: "select",
-          options: [
-            { label: "EB-102 • Boys Wing — Emerald Bhavan (1 Bed Open)", value: "EB-102 • Boys Wing — Emerald Bhavan (1 Bed Open)" },
-            { label: "EB-204 • Boys Wing — Emerald Bhavan (1 Bed Open)", value: "EB-204 • Boys Wing — Emerald Bhavan (1 Bed Open)" },
-          ],
+          options:
+            rooms.length > 0
+              ? rooms.map((r) => ({
+                  label: `${r.room_no} • ${r.hostel_block} (${Math.max(0, r.capacity - r.occupied)} Open)`,
+                  value: r.id,
+                }))
+              : [{ label: "Loading rooms...", value: "" }],
         },
-        {
-          name: "messPlan",
-          label: "Dining / Mess Plan",
-          type: "select",
-          options: [
-            { label: "Full Board (Breakfast + Lunch + Dinner)", value: "Full Board (Breakfast + Lunch + Dinner)" },
-            { label: "Weekday Resident Plan", value: "Weekday Resident Plan" },
-          ],
-        },
+        { name: "bedLabel", label: "Bed Label", type: "text", required: true },
         { name: "moveInDate", label: "Check-in Date", type: "date", required: true },
       ]}
+      onSubmitted={async (values) => {
+        const studentId = String(values.studentId ?? "");
+        const roomId = String(values.roomId ?? "");
+        if (!studentId || !roomId) {
+          return { ok: false, error: "Select both student and hostel room." };
+        }
+        const res = await allocateHostelRoomAction({
+          studentId,
+          roomId,
+          bedLabel: String(values.bedLabel ?? "Bed A"),
+          allocatedOn: String(values.moveInDate ?? ""),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        router.push("/admin/hostel/rooms");
+        return { ok: true, message: "Hostel bed allocation recorded in Supabase." };
+      }}
     />
   );
 }
-

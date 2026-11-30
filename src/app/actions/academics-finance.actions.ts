@@ -455,7 +455,7 @@ export async function listP1OperationsDataAction() {
   const [booksRes, issuesRes, vehiclesRes, routesRes, roomsRes, allocsRes, invRes, certsRes, auditRes] =
     await Promise.all([
       admin.from("library_books").select("*").eq("school_id", ctx.schoolId).order("title"),
-      admin.from("library_issues").select("*, library_books(title, accession_no)").eq("school_id", ctx.schoolId).order("issued_on", { ascending: false }),
+      admin.from("library_issues").select("*, library_books(title, accession_no, author)").eq("school_id", ctx.schoolId).order("issued_on", { ascending: false }),
       admin.from("transport_vehicles").select("*").eq("school_id", ctx.schoolId),
       admin.from("transport_routes").select("*, transport_vehicles(vehicle_no, driver_name)").eq("school_id", ctx.schoolId),
       admin.from("hostel_rooms").select("*").eq("school_id", ctx.schoolId).order("room_no"),
@@ -595,6 +595,19 @@ export async function markAllNotificationsReadAction(): Promise<ActionResult> {
   await admin.from("notifications").update({ is_read: true }).eq("user_id", user.id);
   revalidatePath("/notifications");
   return { ok: true };
+}
+
+export async function listSchoolHolidaysAction() {
+  const ctx = await getTenantSession();
+  if (!ctx) return { ok: false as const, error: "Authentication required." };
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("school_holidays")
+    .select("*")
+    .eq("school_id", ctx.schoolId)
+    .order("holiday_date", { ascending: true });
+  if (error) return { ok: false as const, error: getErrorMessage(error) };
+  return { ok: true as const, data: data ?? [] };
 }
 
 export async function addSchoolHolidayAction(params: {
@@ -1020,4 +1033,95 @@ export async function listPortalAcademicDataAction() {
       staff: staffRes.data ?? [],
     },
   };
+}
+
+export async function listPortalExtraDataAction() {
+  const ctx = await getTenantSession();
+  if (!ctx) return { ok: false as const, error: "Authentication required." };
+  const admin = createAdminClient();
+  const [commLogs, concessions, schedules, attendance, holidays, assignments] = await Promise.all([
+    admin.from("communication_logs").select("*").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(50),
+    admin.from("fee_concessions").select("*, students(full_name, admission_no)").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }),
+    admin.from("exam_schedules").select("*, exams(name), subjects(name, code), school_classes(name)").eq("school_id", ctx.schoolId).order("exam_date", { ascending: true }),
+    admin.from("student_attendance").select("*, students(full_name, admission_no, section_name)").eq("school_id", ctx.schoolId).order("attendance_date", { ascending: false }).limit(60),
+    admin.from("school_holidays").select("*").eq("school_id", ctx.schoolId).order("holiday_date", { ascending: true }),
+    admin.from("teacher_assignments").select("*, school_classes(name, strength), subjects(name), staff_members(full_name)").eq("school_id", ctx.schoolId),
+  ]);
+  return {
+    ok: true as const,
+    data: {
+      communicationLogs: commLogs.data ?? [],
+      concessions: concessions.data ?? [],
+      schedules: schedules.data ?? [],
+      attendance: attendance.data ?? [],
+      holidays: holidays.data ?? [],
+      assignments: assignments.data ?? [],
+    },
+  };
+}
+
+export async function upsertLibraryBookAction(params: {
+  accessionNo: string;
+  isbn: string;
+  title: string;
+  author: string;
+  category: string;
+  shelfCode: string;
+  totalCopies: number;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("staff_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const copies = Math.max(1, params.totalCopies || 1);
+  const { error } = await auth.admin.from("library_books").upsert(
+    {
+      school_id: auth.ctx.schoolId,
+      accession_no: params.accessionNo.trim().toUpperCase(),
+      isbn: params.isbn.trim(),
+      title: params.title.trim(),
+      author: params.author.trim(),
+      category: params.category.trim() || "Academic",
+      shelf_code: params.shelfCode.trim(),
+      total_copies: copies,
+      available_copies: copies,
+    },
+    { onConflict: "school_id,accession_no" },
+  );
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  revalidatePath("/admin/library/books");
+  revalidatePath("/admin/library/books/manage");
+  revalidatePath("/student/library");
+  return { ok: true };
+}
+
+export async function allocateHostelRoomAction(params: {
+  roomId: string;
+  studentId: string;
+  bedLabel: string;
+  allocatedOn: string;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("staff_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const { error } = await auth.admin.from("hostel_allocations").insert({
+    school_id: auth.ctx.schoolId,
+    room_id: params.roomId,
+    student_id: params.studentId,
+    bed_label: params.bedLabel.trim() || "Bed A",
+    allocated_on: params.allocatedOn || new Date().toISOString().slice(0, 10),
+    status: "Allocated",
+  });
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  const { data: room } = await auth.admin
+    .from("hostel_rooms")
+    .select("occupied, capacity")
+    .eq("id", params.roomId)
+    .single();
+  if (room && room.occupied < room.capacity) {
+    await auth.admin
+      .from("hostel_rooms")
+      .update({ occupied: room.occupied + 1 })
+      .eq("id", params.roomId);
+  }
+  revalidatePath("/admin/hostel/rooms");
+  revalidatePath("/admin/hostel/allocations");
+  return { ok: true };
 }

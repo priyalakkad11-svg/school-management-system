@@ -659,9 +659,10 @@ export async function listTeacherAllocationsAndSubsAction() {
       .order("grade_order"),
     admin
       .from("timetable_slots")
-      .select("id, period_number, section_name, room_no, teacher_id, school_classes(name), subjects(name), staff_members(full_name)")
+      .select("id, class_id, subject_id, day_of_week, period_number, start_time, end_time, section_name, room_no, teacher_id, school_classes(name), subjects(name), staff_members(full_name)")
       .eq("school_id", ctx.schoolId)
-      .limit(50),
+      .order("period_number")
+      .limit(100),
     admin
       .from("subjects")
       .select("id, name, periods_per_week")

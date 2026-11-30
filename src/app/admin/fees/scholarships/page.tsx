@@ -4,46 +4,94 @@ import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Input, StatusBadge } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlays";
-import { createConcessionAction } from "@/app/actions/academics-finance.actions";
+import {
+  createConcessionAction,
+  listPortalExtraDataAction,
+} from "@/app/actions/academics-finance.actions";
 import { getLiveStudentsAction } from "@/app/actions/live-data.actions";
 
-const SCHOLARSHIPS = [
-  { id: "sc-1", name: "Merit Academic Excellence (>90%)", discount: "10% Tuition Waiver", beneficiaries: 42, status: "Active" },
-  { id: "sc-2", name: "Sibling Concession Plan", discount: "₹2,500 / Term", beneficiaries: 68, status: "Active" },
-  { id: "sc-3", name: "National Sports Quota Grant", discount: "50% Tuition + Kit", beneficiaries: 14, status: "Active" },
-  { id: "sc-4", name: "Staff Ward Fee Concession", discount: "75% Tuition Waiver", beneficiaries: 19, status: "Active" },
-];
+interface ScholarshipRow {
+  id: string;
+  name: string;
+  discount: string;
+  beneficiaries: string;
+  status: string;
+}
 
 export default function ScholarshipsPage() {
   const { showToast } = useToast();
-  const [list, setList] = React.useState(SCHOLARSHIPS);
+  const [list, setList] = React.useState<ScholarshipRow[]>([]);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [discount, setDiscount] = React.useState("15% Tuition Waiver");
+
+  const reload = React.useCallback(async () => {
+    const res = await listPortalExtraDataAction();
+    if (!res.ok || !res.data) return;
+    setList(
+      res.data.concessions.map((c) => {
+        const stu = Array.isArray(c.students) ? c.students[0] : c.students;
+        return {
+          id: c.id,
+          name: c.title,
+          discount:
+            c.concession_type === "percent"
+              ? `${c.concession_value}% Tuition Waiver`
+              : `₹${Number(c.concession_value).toLocaleString("en-IN")} Concession`,
+          beneficiaries: stu ? `${stu.full_name} (${stu.admission_no})` : "Student",
+          status: c.status,
+        };
+      }),
+    );
+  }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    void listPortalExtraDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setList(
+        res.data.concessions.map((c) => {
+          const stu = Array.isArray(c.students) ? c.students[0] : c.students;
+          return {
+            id: c.id,
+            name: c.title,
+            discount:
+              c.concession_type === "percent"
+                ? `${c.concession_value}% Tuition Waiver`
+                : `₹${Number(c.concession_value).toLocaleString("en-IN")} Concession`,
+            beneficiaries: stu ? `${stu.full_name} (${stu.admission_no})` : "Student",
+            status: c.status,
+          };
+        }),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     const stu = await getLiveStudentsAction();
-    if (stu[0]) {
-      const r = await createConcessionAction({
-        studentId: stu[0].id,
-        title: name.trim(),
-        concessionType: discount.includes("%") ? "percent" : "amount",
-        concessionValue: parseInt(discount.replace(/\D/g, ""), 10) || 10,
-      });
-      if (!r.ok) {
-        showToast(r.error ?? "Failed saving concession.", "warning");
-        return;
-      }
+    if (!stu[0]) {
+      showToast("No student available to assign concession.", "warning");
+      return;
     }
-    setList((prev) => [
-      { id: `sc-${Date.now()}`, name: name.trim(), discount, beneficiaries: 1, status: "Active" },
-      ...prev,
-    ]);
+    const r = await createConcessionAction({
+      studentId: stu[0].id,
+      title: name.trim(),
+      concessionType: discount.includes("%") ? "percent" : "amount",
+      concessionValue: parseInt(discount.replace(/\D/g, ""), 10) || 10,
+    });
+    if (!r.ok) {
+      showToast(r.error ?? "Failed saving concession.", "warning");
+      return;
+    }
     setModalOpen(false);
     setName("");
     showToast("Scholarship scheme saved to Supabase.");
+    await reload();
   };
 
   return (

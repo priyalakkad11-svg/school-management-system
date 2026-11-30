@@ -1,8 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { FormPage } from "@/components/templates/FormPage";
+import { upsertStaffMemberAction } from "@/app/actions/students-staff.actions";
 
 export default function AddEditTeacherPage() {
+  const router = useRouter();
+
   return (
     <FormPage
       role="admin"
@@ -44,7 +48,22 @@ export default function AddEditTeacherPage() {
         { name: "salaryGross", label: "Monthly Gross Salary (₹)", type: "number" },
         { name: "classesAssigned", label: "Classes Assigned", type: "text", colSpan: 2 },
       ]}
+      onSubmitted={async (values) => {
+        const res = await upsertStaffMemberAction({
+          employeeCode: String(values.empId ?? ""),
+          fullName: String(values.name ?? ""),
+          category: "Teacher",
+          department: String(values.department ?? "Academics"),
+          designation: String(values.designation ?? "Teacher"),
+          qualification: String(values.qualification ?? ""),
+          email: String(values.email ?? ""),
+          phone: String(values.phone ?? ""),
+          baseSalaryInr: Number(values.salaryGross) || 50000,
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        router.push("/admin/teachers");
+        return { ok: true, message: "Faculty profile saved to Supabase." };
+      }}
     />
   );
 }
-

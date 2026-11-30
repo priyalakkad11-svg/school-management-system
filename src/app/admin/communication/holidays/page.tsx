@@ -4,21 +4,39 @@ import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Input, StatusBadge } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlays";
-import { addSchoolHolidayAction } from "@/app/actions/academics-finance.actions";
+import { addSchoolHolidayAction, listSchoolHolidaysAction } from "@/app/actions/academics-finance.actions";
 
-const HOLIDAYS = [
-  { id: "h1", date: "25 Dec 2026", title: "Christmas Day", type: "Gazetted Holiday" },
-  { id: "h2", date: "26 Dec – 03 Jan 2027", title: "Winter Vacation Break", type: "Campus Break" },
-  { id: "h3", date: "14 Jan 2027", title: "Makar Sankranti", type: "Regional Holiday" },
-  { id: "h4", date: "26 Jan 2027", title: "Republic Day Flag Hoisting", type: "National Observance" },
-];
+interface HolidayRow {
+  id: string;
+  date: string;
+  title: string;
+  type: string;
+}
 
 export default function HolidayListPage() {
   const { showToast } = useToast();
-  const [holidays, setHolidays] = React.useState(HOLIDAYS);
+  const [holidays, setHolidays] = React.useState<HolidayRow[]>([]);
   const [open, setOpen] = React.useState(false);
   const [date, setDate] = React.useState("");
   const [title, setTitle] = React.useState("");
+
+  React.useEffect(() => {
+    let active = true;
+    void listSchoolHolidaysAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setHolidays(
+        res.data.map((h) => ({
+          id: h.id,
+          date: h.holiday_date,
+          title: h.title,
+          type: h.category,
+        })),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const addHoliday = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +51,7 @@ export default function HolidayListPage() {
       showToast(res.error ?? "Unable to save holiday.", "warning");
       return;
     }
-    setHolidays((prev) => [{ id: `h-${Date.now()}`, date, title, type: "Academic Break" }, ...prev]);
+    setHolidays((prev) => [{ id: `h-${Date.now()}`, date: isoDate, title: title.trim(), type: "Academic" }, ...prev]);
     setOpen(false);
     setDate("");
     setTitle("");

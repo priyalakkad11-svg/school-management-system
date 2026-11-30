@@ -28,6 +28,12 @@ export interface FormFieldConfig {
   stepIndex?: number;
 }
 
+export interface FormSubmitResult {
+  ok: boolean;
+  error?: string;
+  message?: string;
+}
+
 export interface FormPageProps {
   role: PortalRole;
   title: string;
@@ -39,7 +45,7 @@ export interface FormPageProps {
   steps?: string[];
   submitLabel?: string;
   cancelHref?: string;
-  onSubmitted?: (values: Record<string, string | boolean>) => void;
+  onSubmitted?: (values: Record<string, string | boolean>) => void | FormSubmitResult | Promise<FormSubmitResult | void>;
   aside?: React.ReactNode;
 }
 
@@ -72,6 +78,7 @@ export function FormPage({
   });
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [step, setStep] = React.useState(0);
+  const [submitting, setSubmitting] = React.useState(false);
 
   const visibleFields = steps
     ? fields.filter((f) => (f.stepIndex ?? 0) === step)
@@ -103,15 +110,24 @@ export function FormPage({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateFields(visibleFields)) return;
     if (steps && step < steps.length - 1) {
       setStep((s) => s + 1);
       return;
     }
-    onSubmitted?.(values);
-    showToast(`${title} saved successfully.`);
+    setSubmitting(true);
+    try {
+      const result = await onSubmitted?.(values);
+      if (result && !result.ok) {
+        showToast(result.error ?? `Unable to save ${title}.`, "warning");
+        return;
+      }
+      showToast(result?.message ?? `${title} saved successfully.`);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -201,8 +217,12 @@ export function FormPage({
                   </Button>
                 ) : null}
               </div>
-              <Button type="submit" variant="primary">
-                {steps && step < steps.length - 1 ? "Continue to Next Step" : submitLabel}
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {steps && step < steps.length - 1
+                  ? "Continue to Next Step"
+                  : submitting
+                    ? "Saving..."
+                    : submitLabel}
               </Button>
             </div>
           </form>

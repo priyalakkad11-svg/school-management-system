@@ -3,17 +3,63 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
+import { listPortalAcademicDataAction } from "@/app/actions/academics-finance.actions";
 
-const RESULTS = [
-  { subject: "Mathematics", score: "93 / 100", classAvg: "76.4", highest: "96", grade: "A+", feedback: "Strong problem solving" },
-  { subject: "Science", score: "91 / 100", classAvg: "74.1", highest: "95", grade: "A+", feedback: "Great Physics practicals" },
-  { subject: "English", score: "88 / 100", classAvg: "78.0", highest: "92", grade: "A", feedback: "Well structured essays" },
-  { subject: "Computer Science", score: "97 / 100", classAvg: "82.5", highest: "98", grade: "A+", feedback: "Top project score" },
-];
+interface ResultMarkRow {
+  id: string;
+  studentId: string;
+  examId: string;
+  subject: string;
+  score: string;
+  grade: string;
+  status: string;
+}
 
 export default function ParentResultsPage() {
-  const [child, setChild] = React.useState("Aarav Sharma (10–A)");
-  const [term, setTerm] = React.useState("Term 1 Assessment 2026");
+  const [childOptions, setChildOptions] = React.useState<{ label: string; value: string }[]>([]);
+  const [examOptions, setExamOptions] = React.useState<{ label: string; value: string }[]>([]);
+  const [childId, setChildId] = React.useState("");
+  const [examId, setExamId] = React.useState("");
+  const [rows, setRows] = React.useState<ResultMarkRow[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    void listPortalAcademicDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      const cOpts = res.data.students.slice(0, 6).map((s) => ({
+        label: `${s.full_name} (${s.section_name})`,
+        value: s.id,
+      }));
+      const eOpts = res.data.exams.map((ex) => ({ label: ex.name, value: ex.id }));
+      setChildOptions(cOpts);
+      setExamOptions(eOpts);
+      if (cOpts[0]) setChildId(cOpts[0].value);
+      if (eOpts[0]) setExamId(eOpts[0].value);
+      setRows(
+        res.data.marks.map((m) => {
+          const sub = Array.isArray(m.subjects) ? m.subjects[0] : m.subjects;
+          const total = Number(m.theory_marks) + Number(m.practical_marks);
+          return {
+            id: m.id,
+            studentId: m.student_id,
+            examId: m.exam_id,
+            subject: sub?.name ?? "Subject",
+            score: `${total} / ${m.max_marks}`,
+            grade: m.grade,
+            status: m.is_locked ? "Verified" : "Provisional",
+          };
+        }),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const visible = rows.filter(
+    (r) => (!childId || r.studentId === childId) && (!examId || r.examId === examId),
+  );
+  const childLabel = childOptions.find((c) => c.value === childId)?.label ?? "Student";
 
   return (
     <AppShell
@@ -25,21 +71,15 @@ export default function ParentResultsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto">
           <Select
             label="Child"
-            value={child}
-            onChange={(e) => setChild(e.target.value)}
-            options={[
-              { label: "Aarav Sharma (10–A)", value: "Aarav Sharma (10–A)" },
-              { label: "Diya Sharma (6–C)", value: "Diya Sharma (6–C)" },
-            ]}
+            value={childId}
+            onChange={(e) => setChildId(e.target.value)}
+            options={childOptions.length ? childOptions : [{ label: "Loading...", value: "" }]}
           />
           <Select
-            label="Term"
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            options={[
-              { label: "Term 1 Assessment 2026", value: "Term 1 Assessment 2026" },
-              { label: "Unit Test 2 (Sep 2026)", value: "Unit Test 2 (Sep 2026)" },
-            ]}
+            label="Examination"
+            value={examId}
+            onChange={(e) => setExamId(e.target.value)}
+            options={examOptions.length ? examOptions : [{ label: "All Exams", value: "" }]}
           />
         </div>
         <Button variant="primary" onClick={() => window.print()}>
@@ -50,9 +90,9 @@ export default function ParentResultsPage() {
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-ink">
-            Subject-wise Marks &amp; Class Comparison — {child}
+            Subject-wise Marks — {childLabel}
           </h2>
-          <span className="text-xs text-ink-muted">{RESULTS.length} entries</span>
+          <span className="text-xs text-ink-muted">{visible.length} entries</span>
         </div>
 
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Subject-wise exam marks">
@@ -61,23 +101,19 @@ export default function ParentResultsPage() {
               <tr className="bg-subtle border-b border-line">
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Subject</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Obtained</th>
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Class Avg</th>
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Highest</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Grade</th>
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Teacher Feedback</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Verification</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {RESULTS.map((r) => (
-                <tr key={r.subject} className="hover:bg-subtle/60">
+              {visible.map((r) => (
+                <tr key={r.id} className="hover:bg-subtle/60">
                   <td className="py-3.5 px-4 text-sm font-semibold text-ink">{r.subject}</td>
                   <td className="py-3.5 px-4 text-sm font-medium text-ink">{r.score}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{r.classAvg}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{r.highest}</td>
                   <td className="py-3.5 px-4">
                     <StatusBadge tone="success">{r.grade}</StatusBadge>
                   </td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{r.feedback}</td>
+                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{r.status}</td>
                 </tr>
               ))}
             </tbody>

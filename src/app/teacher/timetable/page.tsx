@@ -1,73 +1,58 @@
 "use client";
 
+import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, StatusBadge } from "@/components/ui/primitives";
-import type { StatusTone } from "@/types/domain";
+import { listTeacherAllocationsAndSubsAction } from "@/app/actions/students-staff.actions";
 
-interface SlotBadge {
-  label: string;
-  tone?: StatusTone;
+interface SlotItem {
+  id: string;
+  day_of_week: string;
+  period_number: number;
+  section_name: string;
+  school_classes?: { name: string } | { name: string }[] | null;
+  subjects?: { name: string } | { name: string }[] | null;
 }
 
-const TIMETABLE_ROWS: { day: string; slots: SlotBadge[] }[] = [
-  {
-    day: "Monday",
-    slots: [
-      { label: "10–A Math", tone: "primary" },
-      { label: "9–B Math", tone: "info" },
-      { label: "Free Prep" },
-      { label: "12–Sci Calc", tone: "success" },
-      { label: "10–C Math", tone: "primary" },
-    ],
-  },
-  {
-    day: "Tuesday",
-    slots: [
-      { label: "9–B Math", tone: "info" },
-      { label: "11–Com Stat", tone: "warning" },
-      { label: "10–A Math", tone: "primary" },
-      { label: "Dept Meeting" },
-      { label: "12–Sci Calc", tone: "success" },
-    ],
-  },
-  {
-    day: "Wednesday",
-    slots: [
-      { label: "10–A Math", tone: "primary" },
-      { label: "10–C Math", tone: "primary" },
-      { label: "Free Prep" },
-      { label: "9–B Math", tone: "info" },
-      { label: "11–Com Stat", tone: "warning" },
-    ],
-  },
-  {
-    day: "Thursday",
-    slots: [
-      { label: "12–Sci Calc", tone: "success" },
-      { label: "10–A Math", tone: "primary" },
-      { label: "9–B Math", tone: "info" },
-      { label: "Lab Assist" },
-      { label: "10–C Math", tone: "primary" },
-    ],
-  },
-  {
-    day: "Friday",
-    slots: [
-      { label: "10–C Math", tone: "primary" },
-      { label: "12–Sci Calc", tone: "success" },
-      { label: "11–Com Stat", tone: "warning" },
-      { label: "10–A Math", tone: "primary" },
-      { label: "Remedial" },
-    ],
-  },
+const WEEKDAYS = [
+  { code: "Mon", label: "Monday" },
+  { code: "Tue", label: "Tuesday" },
+  { code: "Wed", label: "Wednesday" },
+  { code: "Thu", label: "Thursday" },
+  { code: "Fri", label: "Friday" },
 ];
 
 export default function TeacherTimetablePage() {
+  const [slots, setSlots] = React.useState<SlotItem[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    void listTeacherAllocationsAndSubsAction().then((res) => {
+      if (active && res.ok && res.data) {
+        setSlots(res.data.slots as SlotItem[]);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const slotLabel = (dayCode: string, period: number) => {
+    const match = slots.find((s) => s.day_of_week === dayCode && s.period_number === period);
+    if (!match) return { text: "Free Prep", assigned: false };
+    const cls = Array.isArray(match.school_classes) ? match.school_classes[0]?.name : match.school_classes?.name;
+    const sub = Array.isArray(match.subjects) ? match.subjects[0]?.name : match.subjects?.name;
+    return {
+      text: `${cls ?? "Class"}–${match.section_name} ${sub ?? ""}`.trim(),
+      assigned: true,
+    };
+  };
+
   return (
     <AppShell
       role="teacher"
       title="My Weekly Timetable"
-      subtitle="Weekly Schedule • Mrs. Kavita Nair (26 Periods / Week)"
+      subtitle="Live teaching schedule synced from the school timetable builder"
       actions={
         <Button variant="outline" onClick={() => window.print()}>
           Download PDF Timetable
@@ -76,8 +61,8 @@ export default function TeacherTimetablePage() {
     >
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ink">Monday – Saturday Grid</h2>
-          <span className="text-xs text-ink-muted">5 days active</span>
+          <h2 className="text-base font-bold text-ink">Monday – Friday Grid</h2>
+          <span className="text-xs text-ink-muted">{slots.length} assigned slots</span>
         </div>
 
         <div className="hidden md:block overflow-x-auto" tabIndex={0} role="region" aria-label="Weekly timetable">
@@ -93,18 +78,21 @@ export default function TeacherTimetablePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {TIMETABLE_ROWS.map((row) => (
-                <tr key={row.day}>
-                  <td className="py-3.5 px-4 text-sm font-bold text-ink">{row.day}</td>
-                  {row.slots.map((slot, idx) => (
-                    <td key={`${row.day}-${idx}`} className="py-3.5 px-4 text-sm">
-                      {slot.tone ? (
-                        <StatusBadge tone={slot.tone}>{slot.label}</StatusBadge>
-                      ) : (
-                        <span className="text-ink-secondary">{slot.label}</span>
-                      )}
-                    </td>
-                  ))}
+              {WEEKDAYS.map((day) => (
+                <tr key={day.code}>
+                  <td className="py-3.5 px-4 text-sm font-bold text-ink">{day.label}</td>
+                  {[1, 2, 3, 4, 5].map((p) => {
+                    const info = slotLabel(day.code, p);
+                    return (
+                      <td key={`${day.code}-${p}`} className="py-3.5 px-4 text-sm">
+                        {info.assigned ? (
+                          <StatusBadge tone="primary">{info.text}</StatusBadge>
+                        ) : (
+                          <span className="text-ink-secondary">{info.text}</span>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -112,21 +100,18 @@ export default function TeacherTimetablePage() {
         </div>
 
         <div className="md:hidden flex flex-col gap-3">
-          {TIMETABLE_ROWS.map((row) => (
-            <div key={row.day} className="rounded-md border border-line p-4 flex flex-col gap-2">
-              <div className="text-sm font-bold text-ink">{row.day}</div>
+          {WEEKDAYS.map((day) => (
+            <div key={day.code} className="rounded-md border border-line p-4 flex flex-col gap-2">
+              <div className="text-sm font-bold text-ink">{day.label}</div>
               <div className="flex flex-wrap gap-2">
-                {row.slots.map((slot, idx) =>
-                  slot.tone ? (
-                    <StatusBadge key={`${row.day}-m-${idx}`} tone={slot.tone}>
-                      P{idx + 1}: {slot.label}
+                {[1, 2, 3, 4, 5].map((p) => {
+                  const info = slotLabel(day.code, p);
+                  return (
+                    <StatusBadge key={`${day.code}-m-${p}`} tone={info.assigned ? "primary" : "neutral"}>
+                      P{p}: {info.text}
                     </StatusBadge>
-                  ) : (
-                    <StatusBadge key={`${row.day}-m-${idx}`} tone="neutral">
-                      P{idx + 1}: {slot.label}
-                    </StatusBadge>
-                  ),
-                )}
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -135,4 +120,3 @@ export default function TeacherTimetablePage() {
     </AppShell>
   );
 }
-

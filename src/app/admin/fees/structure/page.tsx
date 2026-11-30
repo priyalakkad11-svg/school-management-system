@@ -5,22 +5,67 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Input, StatusBadge } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlays";
-import { createFeeHeadAndStructureAction } from "@/app/actions/academics-finance.actions";
+import {
+  createFeeHeadAndStructureAction,
+  listFeesDataAction,
+} from "@/app/actions/academics-finance.actions";
 import { formatInr } from "@/lib/utils";
 
-const INITIAL_HEADS = [
-  { id: "fh-1", name: "Term Tuition Fee (Grades 9–12)", freq: "Per Term (3x)", amount: 18500, optional: false },
-  { id: "fh-2", name: "Science & Computer Lab Fee", freq: "Annual", amount: 3500, optional: false },
-  { id: "fh-3", name: "Admission & Registration Fee", freq: "One-Time", amount: 5500, optional: false },
-  { id: "fh-4", name: "GPS School Bus Transport", freq: "Monthly", amount: 2600, optional: true },
-];
+interface FeeHeadRow {
+  id: string;
+  name: string;
+  freq: string;
+  amount: number;
+  optional: boolean;
+}
 
 export default function FeeStructureSetupPage() {
   const { showToast } = useToast();
-  const [heads, setHeads] = React.useState(INITIAL_HEADS);
+  const [heads, setHeads] = React.useState<FeeHeadRow[]>([]);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [amount, setAmount] = React.useState("4500");
+
+  const reload = React.useCallback(async () => {
+    const res = await listFeesDataAction();
+    if (!res.ok || !res.data) return;
+    setHeads(
+      res.data.structures.map((st) => {
+        const headObj = Array.isArray(st.fee_heads) ? st.fee_heads[0] : st.fee_heads;
+        const clsObj = Array.isArray(st.school_classes) ? st.school_classes[0] : st.school_classes;
+        return {
+          id: st.id,
+          name: `${headObj?.name ?? "Fee Head"} (${clsObj?.name ?? "All"})`,
+          freq: st.due_date,
+          amount: Number(st.amount_inr),
+          optional: false,
+        };
+      }),
+    );
+  }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    void listFeesDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setHeads(
+        res.data.structures.map((st) => {
+          const headObj = Array.isArray(st.fee_heads) ? st.fee_heads[0] : st.fee_heads;
+          const clsObj = Array.isArray(st.school_classes) ? st.school_classes[0] : st.school_classes;
+          return {
+            id: st.id,
+            name: `${headObj?.name ?? "Fee Head"} (${clsObj?.name ?? "All"})`,
+            freq: st.due_date,
+            amount: Number(st.amount_inr),
+            optional: false,
+          };
+        }),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,13 +80,10 @@ export default function FeeStructureSetupPage() {
       showToast(res.error ?? "Unable to add fee head.", "warning");
       return;
     }
-    setHeads((prev) => [
-      { id: `fh-${Date.now()}`, name: name.trim(), freq: "Annual", amount: Number(amount) || 0, optional: true },
-      ...prev,
-    ]);
     setModalOpen(false);
     setName("");
     showToast("Fee head saved to AY 2026–27 catalog.");
+    await reload();
   };
 
   return (

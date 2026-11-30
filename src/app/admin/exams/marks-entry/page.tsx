@@ -4,22 +4,57 @@ import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlays";
-import { listExamsAndScalesAction, saveExamMarksAction } from "@/app/actions/academics-finance.actions";
-import { getLiveStudentsAction } from "@/app/actions/live-data.actions";
-import { listSubjectsAction } from "@/app/actions/setup.actions";
+import {
+  listPortalAcademicDataAction,
+  saveExamMarksAction,
+} from "@/app/actions/academics-finance.actions";
 
-const ADMIN_MARKS = [
-  { id: "am-1", roll: "01", name: "Aarav Sharma", theory: 74, internal: 19 },
-  { id: "am-2", roll: "02", name: "Ananya Verma", theory: 76, internal: 20 },
-  { id: "am-3", roll: "03", name: "Devansh Patel", theory: 52, internal: 16 },
-  { id: "am-4", roll: "04", name: "Ishita Rao", theory: 66, internal: 18 },
-  { id: "am-5", roll: "05", name: "Kabir Joshi", theory: 38, internal: 14 },
-];
+interface AdminMarkRow {
+  id: string;
+  roll: string;
+  name: string;
+  theory: number;
+  internal: number;
+}
 
 export default function AdminMarksEntryPage() {
   const { showToast } = useToast();
-  const [cls, setCls] = React.useState("Class 10–A");
-  const [rows, setRows] = React.useState(ADMIN_MARKS);
+  const [exams, setExams] = React.useState<{ label: string; value: string }[]>([]);
+  const [subjects, setSubjects] = React.useState<{ label: string; value: string }[]>([]);
+  const [examId, setExamId] = React.useState("");
+  const [subjectId, setSubjectId] = React.useState("");
+  const [rows, setRows] = React.useState<AdminMarkRow[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    void listPortalAcademicDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      const exOpts = res.data.exams.map((ex) => ({ label: ex.name, value: ex.id }));
+      const subOpts = res.data.subjects.map((sb) => ({ label: sb.name, value: sb.id }));
+      setExams(exOpts);
+      setSubjects(subOpts);
+      if (exOpts[0]) setExamId(exOpts[0].value);
+      if (subOpts[0]) setSubjectId(subOpts[0].value);
+      const existing = new Map(
+        res.data.marks.map((m) => [m.student_id, { theory: Number(m.theory_marks), internal: Number(m.practical_marks) }]),
+      );
+      setRows(
+        res.data.students.slice(0, 25).map((st) => {
+          const prev = existing.get(st.id);
+          return {
+            id: st.id,
+            roll: st.roll_no || "01",
+            name: st.full_name,
+            theory: prev?.theory ?? 72,
+            internal: prev?.internal ?? 18,
+          };
+        }),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const updateTheory = (id: string, val: number) => {
     setRows((prev) =>
@@ -36,45 +71,43 @@ export default function AdminMarksEntryPage() {
         <Button
           variant="primary"
           onClick={async () => {
-            const [exRes, stuRows, subRes] = await Promise.all([
-              listExamsAndScalesAction(),
-              getLiveStudentsAction(),
-              listSubjectsAction(),
-            ]);
-            const examId = exRes.ok ? exRes.data.exams[0]?.id : undefined;
-            const subjectId = subRes.ok ? subRes.data?.[0]?.id : undefined;
-            if (examId && subjectId && stuRows.length > 0) {
-              const r = await saveExamMarksAction({
-                examId,
-                subjectId,
-                entries: rows.slice(0, stuRows.length).map((mr, i) => ({
-                  studentId: stuRows[i].id,
-                  theory: mr.theory,
-                  practical: mr.internal,
-                  maxMarks: 100,
-                })),
-              });
-              if (!r.ok) {
-                showToast(r.error ?? "Failed saving marks.", "warning");
-                return;
-              }
+            if (!examId || !subjectId || rows.length === 0) {
+              showToast("Select examination, subject, and student rows.", "warning");
+              return;
             }
-            showToast(`Marks saved & moderated for ${cls}.`);
+            const r = await saveExamMarksAction({
+              examId,
+              subjectId,
+              entries: rows.map((mr) => ({
+                studentId: mr.id,
+                theory: mr.theory,
+                practical: mr.internal,
+                maxMarks: 100,
+              })),
+            });
+            if (!r.ok) {
+              showToast(r.error ?? "Failed saving marks.", "warning");
+              return;
+            }
+            showToast(`Saved ${rows.length} moderated marksheet records.`, "success");
           }}
         >
-          Verify &amp; Lock All Sections
+          Verify &amp; Save Marks
         </Button>
       }
     >
-      <div className="w-full sm:w-64">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
         <Select
-          label="Section"
-          value={cls}
-          onChange={(e) => setCls(e.target.value)}
-          options={[
-            { label: "Class 10–A", value: "Class 10–A" },
-            { label: "Class 10–B", value: "Class 10–B" },
-          ]}
+          label="Examination"
+          value={examId}
+          onChange={(e) => setExamId(e.target.value)}
+          options={exams.length ? exams : [{ label: "Loading...", value: "" }]}
+        />
+        <Select
+          label="Subject"
+          value={subjectId}
+          onChange={(e) => setSubjectId(e.target.value)}
+          options={subjects.length ? subjects : [{ label: "Loading...", value: "" }]}
         />
       </div>
 

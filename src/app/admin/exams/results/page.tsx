@@ -5,29 +5,66 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, StatusBadge } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlays";
-import { listExamsAndScalesAction, togglePublishExamAction } from "@/app/actions/academics-finance.actions";
+import {
+  listPortalAcademicDataAction,
+  togglePublishExamAction,
+} from "@/app/actions/academics-finance.actions";
 
-const CLASS_RESULTS = [
-  { id: "cr-1", cls: "Class 10–A", entered: "40 / 40", passPct: "97.5%", topScore: "96.4% (Ananya V.)", status: "Published" },
-  { id: "cr-2", cls: "Class 10–B", entered: "38 / 38", passPct: "94.7%", topScore: "93.1% (Ishita R.)", status: "Ready to Publish" },
-  { id: "cr-3", cls: "Class 9–B", entered: "36 / 36", passPct: "91.6%", topScore: "91.8% (Rohan M.)", status: "Ready to Publish" },
-];
+interface ResultSummaryRow {
+  id: string;
+  cls: string;
+  entered: string;
+  passPct: string;
+  topScore: string;
+  status: string;
+}
 
 export default function ResultGenerationPage() {
   const { showToast } = useToast();
-  const [rows, setRows] = React.useState(CLASS_RESULTS);
+  const [rows, setRows] = React.useState<ResultSummaryRow[]>([]);
+  const [firstExamId, setFirstExamId] = React.useState("");
+
+  React.useEffect(() => {
+    let active = true;
+    void listPortalAcademicDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      const exList = res.data.exams;
+      if (exList[0]) setFirstExamId(exList[0].id);
+      const marks = res.data.marks;
+      setRows(
+        exList.map((ex) => {
+          const exMarks = marks.filter((m) => m.exam_id === ex.id);
+          const pcts = exMarks.map((m) =>
+            Number(m.max_marks) > 0
+              ? ((Number(m.theory_marks) + Number(m.practical_marks)) / Number(m.max_marks)) * 100
+              : 0,
+          );
+          const passed = pcts.filter((p) => p >= 33).length;
+          const top = pcts.length ? Math.max(...pcts).toFixed(1) : "—";
+          return {
+            id: ex.id,
+            cls: `${ex.name} (${ex.term_name})`,
+            entered: `${exMarks.length} marksheets`,
+            passPct: pcts.length ? `${Math.round((passed / pcts.length) * 100)}%` : "—",
+            topScore: pcts.length ? `${top}%` : "Pending",
+            status: ex.status,
+          };
+        }),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const publishAll = async () => {
-    const exRes = await listExamsAndScalesAction();
-    const examId = exRes.ok ? exRes.data.exams[0]?.id : undefined;
-    if (examId) {
-      const r = await togglePublishExamAction({ examId, publish: true });
-      if (!r.ok) {
-        showToast(r.error ?? "Failed publishing results.", "warning");
-        return;
-      }
+    if (!firstExamId) return;
+    const r = await togglePublishExamAction({ examId: firstExamId, publish: true });
+    if (!r.ok) {
+      showToast(r.error ?? "Failed publishing results.", "warning");
+      return;
     }
-    setRows((prev) => prev.map((r) => ({ ...r, status: "Published" })));
+    setRows((prev) => prev.map((r) => (r.id === firstExamId ? { ...r, status: "Published" } : r)));
     showToast("Term Report Cards published to all Student & Parent portals.");
   };
 

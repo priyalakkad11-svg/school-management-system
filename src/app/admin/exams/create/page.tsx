@@ -1,8 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { FormPage } from "@/components/templates/FormPage";
+import { createExamAction } from "@/app/actions/academics-finance.actions";
 
 export default function CreateExamPage() {
+  const router = useRouter();
+
   return (
     <FormPage
       role="admin"
@@ -36,7 +40,18 @@ export default function CreateExamPage() {
         { name: "startDate", label: "Start Date", type: "date", required: true },
         { name: "endDate", label: "End Date", type: "date", required: true },
       ]}
+      onSubmitted={async (values) => {
+        const res = await createExamAction({
+          name: String(values.name ?? ""),
+          termName: String(values.type ?? "Term 1"),
+          weightagePct: Number(values.passingPct) || 33,
+          startDate: String(values.startDate ?? "2027-03-01"),
+          endDate: String(values.endDate ?? "2027-03-18"),
+        });
+        if (!res.ok) return { ok: false, error: res.error };
+        router.push("/admin/exams");
+        return { ok: true, message: "Examination created and scheduled in Supabase." };
+      }}
     />
   );
 }
-

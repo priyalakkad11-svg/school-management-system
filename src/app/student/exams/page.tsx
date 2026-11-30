@@ -4,30 +4,58 @@ import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card } from "@/components/ui/primitives";
 import { Modal } from "@/components/ui/overlays";
+import { listPortalExtraDataAction } from "@/app/actions/academics-finance.actions";
 
-const EXAMS = [
-  { date: "08 Dec 2026", day: "Tuesday", subject: "Mathematics (041)", time: "09:00 – 12:00", room: "Hall A • Seat 01", max: "80 + 20" },
-  { date: "10 Dec 2026", day: "Thursday", subject: "Science (Physics/Chem/Bio)", time: "09:00 – 12:00", room: "Hall A • Seat 01", max: "80 + 20" },
-  { date: "12 Dec 2026", day: "Saturday", subject: "English Language & Lit", time: "09:00 – 12:00", room: "Hall A • Seat 01", max: "80 + 20" },
-  { date: "15 Dec 2026", day: "Tuesday", subject: "Social Science", time: "09:00 – 12:00", room: "Hall A • Seat 01", max: "80 + 20" },
-  { date: "17 Dec 2026", day: "Thursday", subject: "Computer Applications", time: "09:00 – 11:30", room: "CS Lab 1", max: "50 + 50" },
-];
+interface StudentExamRow {
+  id: string;
+  date: string;
+  day: string;
+  subject: string;
+  time: string;
+  room: string;
+  max: string;
+}
 
 export default function StudentExamsPage() {
   const [guidelinesOpen, setGuidelinesOpen] = React.useState(false);
+  const [exams, setExams] = React.useState<StudentExamRow[]>([]);
+
+  React.useEffect(() => {
+    let active = true;
+    void listPortalExtraDataAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setExams(
+        res.data.schedules.map((s) => {
+          const sub = Array.isArray(s.subjects) ? s.subjects[0] : s.subjects;
+          return {
+            id: s.id,
+            date: s.exam_date,
+            day: new Date(s.exam_date).toLocaleDateString("en-IN", { weekday: "long" }),
+            subject: sub ? `${sub.name} (${sub.code})` : "Subject",
+            time: s.start_time,
+            room: s.room_no,
+            max: `${s.max_marks}`,
+          };
+        }),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <AppShell
       role="student"
       title="Upcoming Exam Schedule"
-      subtitle="Mid-Term Examination Timetable — Class 10–A (Dec 2026)"
+      subtitle="Published examination timetable synced with Exam Cell"
     >
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-ink">
-            Mid-Term Examination Timetable — Class 10–A (Dec 2026)
+            Examination Timetable
           </h2>
-          <span className="text-xs text-ink-muted">{EXAMS.length} entries</span>
+          <span className="text-xs text-ink-muted">{exams.length} entries</span>
         </div>
 
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Mid-term exam schedule">
@@ -38,13 +66,13 @@ export default function StudentExamsPage() {
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Day</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Subject</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Timing</th>
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Room / Seat</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Room</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Max Marks</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {EXAMS.map((ex) => (
-                <tr key={ex.date} className="hover:bg-subtle/60">
+              {exams.map((ex) => (
+                <tr key={ex.id} className="hover:bg-subtle/60">
                   <td className="py-3.5 px-4 text-sm font-bold text-ink">{ex.date}</td>
                   <td className="py-3.5 px-4 text-sm text-ink-secondary">{ex.day}</td>
                   <td className="py-3.5 px-4 text-sm text-ink">{ex.subject}</td>

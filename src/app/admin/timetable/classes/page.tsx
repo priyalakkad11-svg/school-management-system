@@ -4,23 +4,63 @@ import React from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
+import { listTeacherAllocationsAndSubsAction } from "@/app/actions/students-staff.actions";
 
-const CLASS_GRID = [
-  { day: "Monday", p1: "Math (KN)", p2: "Physics (AM)", p3: "English (CD)", p4: "CS (VR)", p5: "Chem (SK)" },
-  { day: "Tuesday", p1: "History", p2: "Math (KN)", p3: "Bio", p4: "French", p5: "Sports" },
-  { day: "Wednesday", p1: "Math (KN)", p2: "Chem (SK)", p3: "Physics Lab", p4: "Physics Lab", p5: "English (CD)" },
-  { day: "Thursday", p1: "Geo", p2: "Math (KN)", p3: "CS (VR)", p4: "English (CD)", p5: "Art" },
-  { day: "Friday", p1: "Physics (AM)", p2: "Chem (SK)", p3: "Math (KN)", p4: "Library", p5: "Club" },
+interface SlotItem {
+  id: string;
+  day_of_week: string;
+  period_number: number;
+  section_name: string;
+  room_no: string;
+  school_classes?: { name: string } | { name: string }[] | null;
+  subjects?: { name: string } | { name: string }[] | null;
+  staff_members?: { full_name: string } | { full_name: string }[] | null;
+}
+
+const WEEKDAYS: { code: string; label: string }[] = [
+  { code: "Mon", label: "Monday" },
+  { code: "Tue", label: "Tuesday" },
+  { code: "Wed", label: "Wednesday" },
+  { code: "Thu", label: "Thursday" },
+  { code: "Fri", label: "Friday" },
 ];
 
 export default function AdminClassTimetableViewPage() {
-  const [cls, setCls] = React.useState("Class 10–A");
+  const [classes, setClasses] = React.useState<{ id: string; name: string }[]>([]);
+  const [slots, setSlots] = React.useState<SlotItem[]>([]);
+  const [selectedClass, setSelectedClass] = React.useState("All");
+
+  React.useEffect(() => {
+    let active = true;
+    void listTeacherAllocationsAndSubsAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setClasses(res.data.classes as { id: string; name: string }[]);
+      setSlots(res.data.slots as SlotItem[]);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredSlots = slots.filter((s) => {
+    if (selectedClass === "All") return true;
+    const clsName = Array.isArray(s.school_classes) ? s.school_classes[0]?.name : s.school_classes?.name;
+    return clsName === selectedClass;
+  });
+
+  const cellText = (dayCode: string, period: number) => {
+    const match = filteredSlots.find((s) => s.day_of_week === dayCode && s.period_number === period);
+    if (!match) return "Free / Activity";
+    const sub = Array.isArray(match.subjects) ? match.subjects[0]?.name : match.subjects?.name;
+    const t = Array.isArray(match.staff_members) ? match.staff_members[0]?.full_name : match.staff_members?.full_name;
+    return `${sub ?? "Class"}${t ? ` (${t.split(" ").slice(-1)[0]})` : ""}`;
+  };
 
   return (
     <AppShell
       role="admin"
       title="Class Timetable Master View"
-      subtitle="Inspect conflict-free weekly period grids for every academic section"
+      subtitle="Inspect conflict-free weekly period grids from live school schedules"
       actions={
         <div className="flex flex-wrap gap-2.5">
           <Link href="/admin/timetable/builder">
@@ -34,20 +74,22 @@ export default function AdminClassTimetableViewPage() {
     >
       <div className="w-full sm:w-64">
         <Select
-          label="Section"
-          value={cls}
-          onChange={(e) => setCls(e.target.value)}
+          label="Section Filter"
+          value={selectedClass}
+          onChange={(e) => setSelectedClass(e.target.value)}
           options={[
-            { label: "Class 10–A", value: "Class 10–A" },
-            { label: "Class 9–B", value: "Class 9–B" },
+            { label: "All Active Classes", value: "All" },
+            ...classes.map((c) => ({ label: c.name, value: c.name })),
           ]}
         />
       </div>
 
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ink">{cls} Weekly Timetable</h2>
-          <StatusBadge tone="success">Zero Teacher Clashes</StatusBadge>
+          <h2 className="text-base font-bold text-ink">
+            {selectedClass === "All" ? "Master Weekly Timetable" : `${selectedClass} Weekly Timetable`}
+          </h2>
+          <StatusBadge tone="success">{filteredSlots.length} Live Slots</StatusBadge>
         </div>
 
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Admin class timetable">
@@ -63,14 +105,14 @@ export default function AdminClassTimetableViewPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {CLASS_GRID.map((row) => (
-                <tr key={row.day} className="hover:bg-subtle/60">
-                  <td className="py-3.5 px-4 text-sm font-bold text-ink">{row.day}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p1}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p2}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p3}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p4}</td>
-                  <td className="py-3.5 px-4 text-sm text-ink-secondary">{row.p5}</td>
+              {WEEKDAYS.map((day) => (
+                <tr key={day.code} className="hover:bg-subtle/60">
+                  <td className="py-3.5 px-4 text-sm font-bold text-ink">{day.label}</td>
+                  {[1, 2, 3, 4, 5].map((p) => (
+                    <td key={`${day.code}-${p}`} className="py-3.5 px-4 text-sm text-ink-secondary">
+                      {cellText(day.code, p)}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -80,4 +122,3 @@ export default function AdminClassTimetableViewPage() {
     </AppShell>
   );
 }
-
