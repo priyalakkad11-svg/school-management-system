@@ -452,6 +452,114 @@ export async function getStudyMaterialSignedUrlAction(
   return { ok: true, data: { signedUrl: signed.data?.signedUrl ?? null } };
 }
 
+export async function updateStudyMaterialAction(formData: FormData): Promise<ActionResult> {
+  const auth = await requireTenantWrite("teacher_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+
+  const id = String(formData.get("id") ?? "").trim();
+  const title = String(formData.get("title") ?? "").trim();
+  const classId = String(formData.get("classId") ?? "").trim() || null;
+  const materialType = String(formData.get("materialType") ?? "").trim() || "Notes";
+  const file = formData.get("file");
+
+  if (!id || !title) {
+    return { ok: false, error: "Resource ID and title are required." };
+  }
+
+  const { data: existing, error: fetchErr } = await auth.admin
+    .from("study_materials")
+    .select("id, storage_path")
+    .eq("id", id)
+    .eq("school_id", auth.ctx.schoolId)
+    .maybeSingle();
+  if (fetchErr || !existing) {
+    return { ok: false, error: getErrorMessage(fetchErr, "Study material not found.") };
+  }
+
+  let nextStoragePath = existing.storage_path;
+  let replacedPath: string | null = null;
+  if (file instanceof File && file.size > 0) {
+    const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
+    const path = `${auth.ctx.schoolId}/${auth.ctx.userId}/mat-${Date.now()}.${ext}`;
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const { error: upErr } = await auth.admin.storage
+      .from("study-material")
+      .upload(path, buffer, { contentType: file.type || "application/pdf", upsert: true });
+    if (upErr) return { ok: false, error: getErrorMessage(upErr, "File upload failed.") };
+    replacedPath = existing.storage_path;
+    nextStoragePath = path;
+  }
+
+  const { error: updateErr } = await auth.admin
+    .from("study_materials")
+    .update({
+      title,
+      class_id: classId,
+      material_type: materialType,
+      storage_path: nextStoragePath,
+    })
+    .eq("id", id)
+    .eq("school_id", auth.ctx.schoolId);
+
+  if (updateErr) return { ok: false, error: getErrorMessage(updateErr) };
+
+  if (replacedPath && replacedPath !== nextStoragePath) {
+    const { count } = await auth.admin
+      .from("study_materials")
+      .select("id", { count: "exact", head: true })
+      .eq("storage_path", replacedPath);
+    if ((count ?? 0) === 0) {
+      await auth.admin.storage.from("study-material").remove([replacedPath]);
+    }
+  }
+
+  revalidatePath("/teacher/study-material");
+  revalidatePath("/student/study-material");
+  revalidatePath("/teacher");
+  revalidatePath("/student");
+  return { ok: true };
+}
+
+export async function deleteStudyMaterialAction(id: string): Promise<ActionResult> {
+  const auth = await requireTenantWrite("teacher_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  if (!id) return { ok: false, error: "Study material ID is required." };
+
+  const { data: existing, error: fetchErr } = await auth.admin
+    .from("study_materials")
+    .select("id, storage_path")
+    .eq("id", id)
+    .eq("school_id", auth.ctx.schoolId)
+    .maybeSingle();
+  if (fetchErr || !existing) {
+    return { ok: false, error: getErrorMessage(fetchErr, "Study material not found.") };
+  }
+
+  const { error: delErr } = await auth.admin
+    .from("study_materials")
+    .delete()
+    .eq("id", id)
+    .eq("school_id", auth.ctx.schoolId);
+
+  if (delErr) return { ok: false, error: getErrorMessage(delErr) };
+
+  if (existing.storage_path) {
+    const { count } = await auth.admin
+      .from("study_materials")
+      .select("id", { count: "exact", head: true })
+      .eq("storage_path", existing.storage_path);
+    if ((count ?? 0) === 0) {
+      await auth.admin.storage.from("study-material").remove([existing.storage_path]);
+    }
+  }
+
+  revalidatePath("/teacher/study-material");
+  revalidatePath("/student/study-material");
+  revalidatePath("/teacher");
+  revalidatePath("/student");
+  return { ok: true };
+}
+
 export async function submitHelpdeskTicketAction(params: {
   subject: string;
   category: string;
