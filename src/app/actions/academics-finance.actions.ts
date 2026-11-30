@@ -1011,7 +1011,7 @@ export async function listPortalAcademicDataAction() {
     admin.from("student_leave_requests").select("*, students(full_name, section_name)").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(50),
     admin.from("notices").select("*").eq("school_id", ctx.schoolId).order("published_at", { ascending: false }).limit(30),
     admin.from("staff_members").select("id, full_name, department, designation").eq("school_id", ctx.schoolId).is("deleted_at", null).limit(50),
-    admin.from("class_subject_mappings").select("class_id, subject_id, mapped").eq("school_id", ctx.schoolId).eq("mapped", true),
+    admin.from("class_subject_mappings").select("class_id, subject_id, mapped").eq("school_id", ctx.schoolId),
   ]);
 
   return {
@@ -1233,6 +1233,73 @@ export async function quickCreateSubjectAction(params: {
       maxPractical: Number(created.max_practical ?? 20),
     },
   };
+}
+
+export async function removeSubjectFromClassAction(params: {
+  subjectId: string;
+  classId?: string;
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("teacher_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+
+  if (!params.subjectId) return { ok: false, error: "Subject ID is required." };
+
+  if (params.classId && params.classId !== "ALL") {
+    const { data: ay } = await auth.admin
+      .from("academic_years")
+      .select("id")
+      .eq("school_id", auth.ctx.schoolId)
+      .eq("status", "Active")
+      .maybeSingle();
+
+    const { data: existingMaps } = await auth.admin
+      .from("class_subject_mappings")
+      .select("id, subject_id")
+      .eq("school_id", auth.ctx.schoolId)
+      .eq("class_id", params.classId);
+
+    if ((existingMaps ?? []).length > 0) {
+      await auth.admin
+        .from("class_subject_mappings")
+        .update({ mapped: false })
+        .eq("school_id", auth.ctx.schoolId)
+        .eq("class_id", params.classId)
+        .eq("subject_id", params.subjectId);
+    } else if (ay?.id) {
+      const { data: allSubs } = await auth.admin
+        .from("subjects")
+        .select("id")
+        .eq("school_id", auth.ctx.schoolId)
+        .is("deleted_at", null);
+
+      const rows = (allSubs ?? []).map((s) => ({
+        school_id: auth.ctx!.schoolId,
+        academic_year_id: ay.id,
+        class_id: params.classId!,
+        subject_id: s.id,
+        periods_per_week: 4,
+        is_mandatory: true,
+        mapped: s.id !== params.subjectId,
+      }));
+      if (rows.length > 0) {
+        await auth.admin
+          .from("class_subject_mappings")
+          .upsert(rows, { onConflict: "academic_year_id,class_id,subject_id" });
+      }
+    }
+  } else {
+    await auth.admin
+      .from("subjects")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", params.subjectId)
+      .eq("school_id", auth.ctx.schoolId);
+  }
+
+  revalidatePath("/admin/setup/subjects");
+  revalidatePath("/admin/setup/subject-mapping");
+  revalidatePath("/teacher/marks-entry");
+  revalidatePath("/admin/exams/marks-entry");
+  return { ok: true };
 }
 
 export async function sendPortalMessageAction(params: {
