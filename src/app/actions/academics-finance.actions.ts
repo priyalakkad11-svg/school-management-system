@@ -50,13 +50,40 @@ export async function createExamAction(params: {
   return { ok: true };
 }
 
+function resolveLetterGrade(
+  pct: number,
+  scales: Array<{ min_percent: number; max_percent: number; grade: string }>,
+): string {
+  const match = scales.find((s) => pct >= Number(s.min_percent) && pct <= Number(s.max_percent));
+  return match?.grade ?? (pct >= 91 ? "A1" : pct >= 81 ? "A2" : pct >= 71 ? "B1" : pct >= 61 ? "B2" : pct >= 33 ? "D" : "E");
+}
+
 export async function saveExamMarksAction(params: {
   examId: string;
   subjectId: string;
   entries: Array<{ studentId: string; theory: number; practical: number; maxMarks: number; isAbsent?: boolean }>;
 }): Promise<ActionResult> {
+  const res = await saveMultiSubjectExamMarksAction({
+    examId: params.examId,
+    entries: params.entries.map((e) => ({ ...e, subjectId: params.subjectId })),
+  });
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
+export async function saveMultiSubjectExamMarksAction(params: {
+  examId: string;
+  entries: Array<{
+    subjectId: string;
+    studentId: string;
+    theory: number;
+    practical: number;
+    maxMarks: number;
+    isAbsent?: boolean;
+  }>;
+}): Promise<ActionResult<{ savedCount: number }>> {
   const auth = await requireTenantWrite("teacher_or_admin");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  if (params.entries.length === 0) return { ok: true, data: { savedCount: 0 } };
 
   const [{ data: exam }, { data: scales }] = await Promise.all([
     auth.admin.from("exams").select("status").eq("id", params.examId).eq("school_id", auth.ctx.schoolId).single(),
@@ -66,10 +93,11 @@ export async function saveExamMarksAction(params: {
     return { ok: false, error: "Exam results are published and marks are locked." };
   }
 
-  const computeGrade = (pct: number) => {
-    const match = (scales ?? []).find((s) => pct >= Number(s.min_percent) && pct <= Number(s.max_percent));
-    return match?.grade ?? (pct >= 91 ? "A1" : pct >= 81 ? "A2" : pct >= 71 ? "B1" : pct >= 61 ? "B2" : pct >= 33 ? "D" : "E");
-  };
+  const gradeList = (scales ?? []).map((s) => ({
+    min_percent: Number(s.min_percent),
+    max_percent: Number(s.max_percent),
+    grade: s.grade,
+  }));
 
   const rows = params.entries.map((e) => {
     const total = e.isAbsent ? 0 : e.theory + e.practical;
@@ -78,11 +106,11 @@ export async function saveExamMarksAction(params: {
       school_id: auth.ctx!.schoolId,
       exam_id: params.examId,
       student_id: e.studentId,
-      subject_id: params.subjectId,
+      subject_id: e.subjectId,
       theory_marks: e.theory,
       practical_marks: e.practical,
       max_marks: e.maxMarks,
-      grade: e.isAbsent ? "AB" : computeGrade(pct),
+      grade: e.isAbsent ? "AB" : resolveLetterGrade(pct, gradeList),
       is_absent: Boolean(e.isAbsent),
       entered_by: auth.ctx!.userId,
     };
@@ -95,7 +123,9 @@ export async function saveExamMarksAction(params: {
 
   revalidatePath("/admin/exams/marks-entry");
   revalidatePath("/teacher/marks-entry");
-  return { ok: true };
+  revalidatePath("/student/results");
+  revalidatePath("/parent/results");
+  return { ok: true, data: { savedCount: rows.length } };
 }
 
 export async function togglePublishExamAction(params: {
