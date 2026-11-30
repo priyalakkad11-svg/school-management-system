@@ -1084,6 +1084,7 @@ export type Database = {
           address: string
           consent_medical: boolean
           consent_photos: boolean
+          consent_recorded_at: string | null
           consent_sms: boolean
           consent_whatsapp: boolean
           created_at: string
@@ -1102,6 +1103,7 @@ export type Database = {
           address?: string
           consent_medical?: boolean
           consent_photos?: boolean
+          consent_recorded_at?: string | null
           consent_sms?: boolean
           consent_whatsapp?: boolean
           created_at?: string
@@ -1120,6 +1122,7 @@ export type Database = {
           address?: string
           consent_medical?: boolean
           consent_photos?: boolean
+          consent_recorded_at?: string | null
           consent_sms?: boolean
           consent_whatsapp?: boolean
           created_at?: string
@@ -4101,6 +4104,10 @@ export type Database = {
           trial_schools: number
         }[]
       }
+      get_retention_candidates: {
+        Args: { p_retention_days?: number }
+        Returns: Json
+      }
       get_school_usage_summary: {
         Args: { p_school_id: string }
         Returns: {
@@ -4130,6 +4137,7 @@ export type Database = {
       }
       next_saas_credit_note_number: { Args: { p_fy: string }; Returns: string }
       next_saas_invoice_number: { Args: { p_fy: string }; Returns: string }
+      reset_expired_auth_rate_limits: { Args: never; Returns: number }
     }
     Enums: {
       account_status: "Active" | "Suspended"

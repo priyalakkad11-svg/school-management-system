@@ -73,8 +73,29 @@ Observed Postgres query plans & execution times (target `< 300 ms` across all qu
 | --- | --- | --- | --- |
 | Tenant student directory (`ORDER BY full_name LIMIT 50` on `SPA01`) | `Index Scan using students_school_name_idx` | `1.045 ms` | **PASS** |
 | Tenant fee defaulters (`fee_balance_inr > 0 ORDER BY fee_balance_inr DESC LIMIT 50` on `NHS03`) | `Index Scan using students_school_class_idx` | `2.449 ms` | **PASS** |
-| Daily attendance slice (`school_id + attendance_date = CURRENT_DATE` on `BVM02`) | `Index Scan using student_attendance_school_date_idx` | `0.666 ms` | **PASS** |
+| Daily attendance slice (`school_id + attendance_date = CURRENT_DATE` on `BVM02`, 1,500 rows) | `Index Scan using student_attendance_school_date_idx` | `1.617 ms` | **PASS** |
 | `get_school_usage_summary('SPA01')` RPC | SQL counter function | `153.377 ms` | **PASS** |
 | `get_platform_dashboard_metrics()` RPC (cross-school SaaS aggregation) | SQL counter function | `9.314 ms` | **PASS** |
+
+---
+
+## 6. Phase 5 v2 — Final Automated Gate Verification (`2026-11-30`)
+
+Verified on `origin/main` against live Supabase project `gvmwlleuzzfljmejmtnd` and production `next start -p 3000`:
+
+| Gate / Check | Command | Result |
+| --- | --- | --- |
+| Runtime Mocks Check | `pnpm check:mocks` | **PASS** (`0` runtime imports from `src/mocks`) |
+| Backend-Backed Toasts Check | `pnpm check:toasts` | **PASS** (`0` unbacked `showToast()` pages) |
+| Design Token Guard | `pnpm check:tokens` | **PASS** (`0` raw color violations) |
+| TypeScript Strict Check | `pnpm typecheck` (`tsc --noEmit`) | **PASS** (`0` errors) |
+| ESLint Zero-Warnings | `pnpm exec eslint . --max-warnings 0` | **PASS** (`0` errors, `0` warnings) |
+| Production Dependency Audit | `pnpm audit --prod` | **PASS** (`No known vulnerabilities found`) |
+| Role-Based RLS Matrix | `pnpm test:rls` | **PASS** (`38 passed, 0 failed`) |
+| Multi-Tenant Isolation & Storage | `pnpm test:tenant` | **PASS** (`117 passed, 0 failed` across 65 tables + 4 storage buckets + `read_only` lock) |
+| Production Build | `pnpm build` | **PASS** (`140` routes + Proxy) |
+| Health Probe | `GET /api/health` | **PASS** (`200 OK`, `{"ok":true,"status":"healthy","database":"connected","latencyMs":289}`) |
+| Full Responsive & Axe-Core E2E | `pnpm test:e2e` (`1440x900`, `768x1024`, `390x844`) | **PASS** (`360 passed` in `5.1m`, `0` axe-core violations, `0` overflow, `0` console/page errors) |
+
 
 

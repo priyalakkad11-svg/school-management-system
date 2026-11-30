@@ -17,7 +17,7 @@
 - [x] Phase 2: All 110 screens implemented & verified
 - [x] Phase 3: SEO / AEO / GEO, JSON-LD, sitemap, robots, llms.txt, PWA manifest
 - [x] Phase 4: Full Playwright + axe-core + Lighthouse QA & `QA-REPORT.md`
-- [ ] Phase 5 v2: Multi-School SaaS Backend, Tenancy, Super Admin, Full CRUD, Scale & Ops
+- [x] Phase 5 v2: Multi-School SaaS Backend, Tenancy, Super Admin, Full CRUD, Scale & Ops
 
 ---
 
@@ -25,7 +25,7 @@
 - [x] Foundation: Supabase clients (`browser`, `server`, `admin`), proxy session refresh, DB types, error mapper, server-side pagination/filter helpers, `check:mocks`
 - [x] 1. Auth & profiles (single-tenant baseline — to be retrofitted with `school_id` & `school_code` in Phase 5 v2 Step A/D)
 - [x] 2. School setup (single-tenant baseline — to be retrofitted with `school_id` & flexible onboarding in Phase 5 v2 Step A/C/D)
-- [ ] 3–13. Remaining modules (currently on mocks — tracked in full inside PHASE 5 v2 below)
+- [x] 3–13. Remaining modules (live multi-tenant Supabase persistence completed in PHASE 5 v2 below)
 
 ---
 
@@ -78,10 +78,10 @@
 ### E–I. Verification, Scale, Security, Docs & Leftovers
 - [x] E1: No Fake Actions — audit all `159` `showToast(` calls + add `pnpm check:toasts` + `pnpm check:mocks` = 0
 - [x] F1: Composite `(school_id, ...)` indexes, SQL counter views/RPC, 3-school `10,000+` student seed + `EXPLAIN ANALYZE` (`< 300ms`)
-- [ ] G1: DB rate limits + cleanup, `/api/health`, `error_logs` table + stub, soft-delete purge design, per-school CSV/JSON export & offboarding, guardian consent
-- [ ] H1: `docs/DEPLOY.md`, `docs/OPERATIONS.md`, `docs/SCHOOL-ADMIN-GUIDE.md`, update `/privacy` & `/terms` (`NEEDS LEGAL REVIEW`)
-- [ ] I1: `public/og-educore.png` (`1200×630`), per-school `Event` JSON-LD, remove unused starter SVGs
-- [ ] FINAL: Full gates across `390/768/1440`, `QA-REPORT.md` Phase 5 v2 section, `PILOT-READY.md`, Manual steps list
+- [x] G1: DB rate limits + cleanup, `/api/health`, `error_logs` table + stub, soft-delete purge design, per-school CSV/JSON export & offboarding, guardian consent
+- [x] H1: `docs/DEPLOY.md`, `docs/OPERATIONS.md`, `docs/SCHOOL-ADMIN-GUIDE.md`, update `/privacy` & `/terms` (`NEEDS LEGAL REVIEW`)
+- [x] I1: `public/og-educore.png` (`1200×630`), per-school `Event` JSON-LD, remove unused starter SVGs
+- [x] FINAL: Full gates across `390/768/1440`, `QA-REPORT.md` Phase 5 v2 section, `PILOT-READY.md`, Manual steps list
 
 ---
 

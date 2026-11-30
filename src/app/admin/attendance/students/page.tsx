@@ -20,7 +20,7 @@ export default function AdminStudentAttendancePage() {
 
   React.useEffect(() => {
     let active = true;
-    void Promise.all([getLiveStudentsAction(), listClassesAction()]).then(([stuRows, clsRes]) => {
+    void Promise.all([getLiveStudentsAction(), listClassesAction({ pageSize: 50 })]).then(([stuRows, clsRes]) => {
       if (!active) return;
       setStudents(stuRows);
       const init: Record<string, "Present" | "Absent" | "Late"> = {};

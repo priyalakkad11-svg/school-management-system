@@ -39,12 +39,21 @@ export const metadata: Metadata = {
     title: "Greenwood International Academy | EduCore School ERP",
     description:
       "Unified K-12 campus platform powered by EduCore ERP connecting students, parents, faculty, and school administration.",
+    images: [
+      {
+        url: "/og-educore.png",
+        width: 1200,
+        height: 630,
+        alt: "EduCore Multi-School SaaS ERP Platform",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Greenwood International Academy | EduCore School ERP",
     description:
       "Unified K-12 campus platform powered by EduCore ERP connecting students, parents, faculty, and school administration.",
+    images: ["/og-educore.png"],
   },
 };
 

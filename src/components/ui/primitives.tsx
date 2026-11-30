@@ -377,7 +377,7 @@ export function EmptyState({
       <span className="w-11 h-11 rounded-full bg-subtle text-ink-muted inline-flex items-center justify-center">
         <Inbox className="w-5 h-5" />
       </span>
-      <h3 className="text-base font-semibold text-ink">{title}</h3>
+      <h2 className="text-base font-semibold text-ink">{title}</h2>
       <p className="text-sm text-ink-secondary max-w-md">{description}</p>
       {action ? <div className="pt-1">{action}</div> : null}
     </Card>
@@ -398,7 +398,7 @@ export function ErrorState({
       <span className="w-11 h-11 rounded-full bg-danger-soft text-danger inline-flex items-center justify-center">
         <AlertCircle className="w-5 h-5" />
       </span>
-      <h3 className="text-base font-semibold text-ink">{title}</h3>
+      <h2 className="text-base font-semibold text-ink">{title}</h2>
       <p className="text-sm text-ink-secondary max-w-md">{description}</p>
       {onRetry ? (
         <Button variant="primary" onClick={onRetry}>

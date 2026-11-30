@@ -204,13 +204,17 @@ async function main() {
       if (upserted && upserted.length > 0 && start < 1500) {
         const attBatch: Database["public"]["Tables"]["student_attendance"]["Insert"][] = upserted.map((s, idx) => ({
           school_id: spec.id,
+          academic_year_id: ayId,
+          class_id: batch[idx].class_id ?? classIds[0],
+          section_name: batch[idx].section_name ?? "A",
           student_id: s.id,
           attendance_date: today,
           status: idx % 15 === 0 ? "Absent" : "Present",
         }));
-        await admin
+        const { error: attErr } = await admin
           .from("student_attendance")
           .upsert(attBatch, { onConflict: "school_id,student_id,attendance_date" });
+        if (attErr) throw new Error(`Attendance upsert failed: ${attErr.message}`);
       }
 
       totalInserted += batch.length;

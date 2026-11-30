@@ -29,7 +29,7 @@ export default function TeacherAttendancePage() {
 
   React.useEffect(() => {
     let active = true;
-    void Promise.all([getLiveStudentsAction(), listClassesAction()]).then(([stu, clsRes]) => {
+    void Promise.all([getLiveStudentsAction(), listClassesAction({ pageSize: 50 })]).then(([stu, clsRes]) => {
       if (!active) return;
       setRoster(
         stu.map((s) => ({
