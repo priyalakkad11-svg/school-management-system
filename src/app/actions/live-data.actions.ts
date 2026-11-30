@@ -163,17 +163,30 @@ export async function getLiveStaffAction(): Promise<StaffMember[]> {
 }
 
 export async function getLiveLeavesAction(): Promise<LeaveRequest[]> {
-  const schoolId = await resolveScopeSchoolId();
-  if (!schoolId) return [];
+  const ctx = await getTenantSession();
+  if (!ctx) return [];
   const admin = createAdminClient();
   const { data } = await admin
     .from("staff_leave_requests")
-    .select("*, staff_members(full_name, category, department)")
-    .eq("school_id", schoolId)
+    .select("*, staff_members(full_name, category, department, email, profile_id)")
+    .eq("school_id", ctx.schoolId)
     .order("created_at", { ascending: false })
     .limit(50);
 
-  return (data ?? []).map((l) => {
+  const filtered =
+    ctx.role === "teacher"
+      ? (data ?? []).filter((l) => {
+          const sm = Array.isArray(l.staff_members) ? l.staff_members[0] : l.staff_members;
+          if (!sm) return false;
+          return (
+            sm.profile_id === ctx.userId ||
+            (sm.email && sm.email.toLowerCase() === ctx.email.toLowerCase()) ||
+            sm.full_name.toLowerCase() === ctx.userName.toLowerCase()
+          );
+        })
+      : (data ?? []);
+
+  return filtered.map((l) => {
     const sm = Array.isArray(l.staff_members) ? l.staff_members[0] : l.staff_members;
     return {
       id: l.id,

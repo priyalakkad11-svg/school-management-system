@@ -2,7 +2,7 @@
 
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
+import { Button, Card, StatusBadge } from "@/components/ui/primitives";
 import { listTeacherAllocationsAndSubsAction } from "@/app/actions/students-staff.actions";
 
 interface SlotItem {
@@ -14,7 +14,6 @@ interface SlotItem {
   teacher_id: string;
   school_classes?: { name: string } | { name: string }[] | null;
   subjects?: { name: string } | { name: string }[] | null;
-  staff_members?: { full_name: string } | { full_name: string }[] | null;
 }
 
 interface TeacherOption {
@@ -32,8 +31,7 @@ const WEEKDAYS = [
 ];
 
 export default function TeacherTimetablePage() {
-  const [teachers, setTeachers] = React.useState<TeacherOption[]>([]);
-  const [teacherId, setTeacherId] = React.useState("");
+  const [teacher, setTeacher] = React.useState<TeacherOption | null>(null);
   const [slots, setSlots] = React.useState<SlotItem[]>([]);
 
   React.useEffect(() => {
@@ -41,26 +39,16 @@ export default function TeacherTimetablePage() {
     void listTeacherAllocationsAndSubsAction().then((res) => {
       if (!active || !res.ok || !res.data) return;
       const tList = res.data.teachers as TeacherOption[];
-      setTeachers(tList);
+      setTeacher(tList[0] ?? null);
       setSlots(res.data.slots as SlotItem[]);
-      const loggedName = (res.data.userName ?? "").toLowerCase();
-      const matched = tList.find(
-        (t) =>
-          loggedName.includes(t.full_name.toLowerCase()) ||
-          t.full_name.toLowerCase().includes(loggedName),
-      );
-      setTeacherId((matched ?? tList[0])?.id ?? "");
     });
     return () => {
       active = false;
     };
   }, []);
 
-  const activeTeacher = teachers.find((t) => t.id === teacherId) ?? teachers[0];
-  const teacherSlots = slots.filter((s) => !teacherId || s.teacher_id === teacherId);
-
   const getSlot = (dayCode: string, period: number) => {
-    const match = teacherSlots.find((s) => s.day_of_week === dayCode && s.period_number === period);
+    const match = slots.find((s) => s.day_of_week === dayCode && s.period_number === period);
     if (!match) return null;
     const cls = Array.isArray(match.school_classes) ? match.school_classes[0]?.name : match.school_classes?.name;
     const sub = Array.isArray(match.subjects) ? match.subjects[0]?.name : match.subjects?.name;
@@ -75,9 +63,9 @@ export default function TeacherTimetablePage() {
       role="teacher"
       title="My Weekly Timetable"
       subtitle={
-        activeTeacher
-          ? `${activeTeacher.full_name} (${activeTeacher.department}) • Live Supabase schedule`
-          : "Live teaching schedule synced from the school timetable builder"
+        teacher
+          ? `${teacher.full_name} (${teacher.department}) • My assigned weekly classes`
+          : "My personal teaching schedule"
       }
       actions={
         <Button variant="outline" onClick={() => window.print()}>
@@ -85,21 +73,10 @@ export default function TeacherTimetablePage() {
         </Button>
       }
     >
-      {teachers.length > 1 ? (
-        <div className="print:hidden w-full sm:w-72">
-          <Select
-            label="Faculty Schedule"
-            value={teacherId}
-            onChange={(e) => setTeacherId(e.target.value)}
-            options={teachers.map((t) => ({ label: `${t.full_name} (${t.department})`, value: t.id }))}
-          />
-        </div>
-      ) : null}
-
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-ink">Monday – Friday Grid</h2>
-          <span className="text-xs text-ink-muted">{teacherSlots.length} assigned slots</span>
+          <span className="text-xs text-ink-muted">{slots.length} assigned periods</span>
         </div>
 
         <div className="hidden md:block overflow-x-auto" tabIndex={0} role="region" aria-label="Weekly timetable">

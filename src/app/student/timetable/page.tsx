@@ -2,7 +2,7 @@
 
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Card, Select } from "@/components/ui/primitives";
+import { Card } from "@/components/ui/primitives";
 import { listTeacherAllocationsAndSubsAction } from "@/app/actions/students-staff.actions";
 
 interface SlotItem {
@@ -25,8 +25,7 @@ const WEEKDAYS = [
 ];
 
 export default function StudentTimetablePage() {
-  const [classes, setClasses] = React.useState<{ id: string; name: string }[]>([]);
-  const [classId, setClassId] = React.useState("");
+  const [className, setClassName] = React.useState("My Class");
   const [slots, setSlots] = React.useState<SlotItem[]>([]);
 
   React.useEffect(() => {
@@ -34,21 +33,20 @@ export default function StudentTimetablePage() {
     void listTeacherAllocationsAndSubsAction().then((res) => {
       if (!active || !res.ok || !res.data) return;
       const clsList = res.data.classes as { id: string; name: string }[];
-      setClasses(clsList);
-      setSlots(res.data.slots as SlotItem[]);
-      const c10 = clsList.find((c) => c.name.includes("Class 10")) ?? clsList[0];
-      if (c10) setClassId(c10.id);
+      const myCls = res.data.myClassId
+        ? clsList.find((c) => c.id === res.data!.myClassId)
+        : clsList.find((c) => c.name.includes("Class 10")) ?? clsList[0];
+      if (myCls) setClassName(myCls.name);
+      const rawSlots = res.data.slots as SlotItem[];
+      setSlots(myCls ? rawSlots.filter((s) => s.class_id === myCls.id) : rawSlots);
     });
     return () => {
       active = false;
     };
   }, []);
 
-  const scopedSlots = slots.filter((s) => !classId || s.class_id === classId);
-  const activeClass = classes.find((c) => c.id === classId);
-
   const periodInfo = (dayCode: string, period: number) => {
-    const match = scopedSlots.find((s) => s.day_of_week === dayCode && s.period_number === period);
+    const match = slots.find((s) => s.day_of_week === dayCode && s.period_number === period);
     if (!match) return null;
     const sub = (Array.isArray(match.subjects) ? match.subjects[0]?.name : match.subjects?.name) ?? "Subject";
     const teacher = Array.isArray(match.staff_members)
@@ -63,26 +61,13 @@ export default function StudentTimetablePage() {
   return (
     <AppShell
       role="student"
-      title="Weekly Class Timetable"
-      subtitle={`Live Monday–Friday schedule${activeClass ? ` • ${activeClass.name}` : ""}`}
+      title={`${className} Weekly Timetable`}
+      subtitle="My class Monday–Friday period schedule"
     >
-      {classes.length > 0 ? (
-        <div className="w-full sm:w-64">
-          <Select
-            label="Standard / Class"
-            value={classId}
-            onChange={(e) => setClassId(e.target.value)}
-            options={classes.map((c) => ({ label: c.name, value: c.id }))}
-          />
-        </div>
-      ) : null}
-
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ink">
-            {activeClass ? `${activeClass.name} Weekly Schedule` : "Monday – Friday Weekly Schedule"}
-          </h2>
-          <span className="text-xs text-ink-muted">{scopedSlots.length} live periods</span>
+          <h2 className="text-base font-bold text-ink">{className} Weekly Schedule</h2>
+          <span className="text-xs text-ink-muted">{slots.length} live periods</span>
         </div>
 
         <div className="hidden md:block overflow-x-auto" tabIndex={0} role="region" aria-label="Weekly class timetable">

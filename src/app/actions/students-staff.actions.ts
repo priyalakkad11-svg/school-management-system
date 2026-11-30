@@ -636,7 +636,7 @@ async function ensureRealisticDemoTimetable(
 
   const { data: existingSlots } = await admin
     .from("timetable_slots")
-    .select("id, subjects(name)")
+    .select("id, day_of_week, period_number, teacher_id, subjects(name)")
     .eq("school_id", schoolId);
 
   const hasTestSlots = (existingSlots ?? []).some((s) => {
@@ -644,61 +644,65 @@ async function ensureRealisticDemoTimetable(
     return (sub?.name ?? "").toLowerCase().includes("playwright");
   });
 
-  if (!hasTestSlots && (existingSlots ?? []).length >= 20) return;
-
-  // Clean up test garbage before inserting real timetable
-  const { data: testSubs } = await admin
-    .from("subjects")
-    .select("id")
-    .eq("school_id", schoolId)
-    .ilike("name", "%Playwright%");
-  const testSubIds = (testSubs ?? []).map((s) => s.id);
-  if (testSubIds.length > 0) {
-    const { data: badSlots } = await admin
-      .from("timetable_slots")
-      .select("id")
-      .eq("school_id", schoolId)
-      .in("subject_id", testSubIds);
-    const badIds = (badSlots ?? []).map((b) => b.id);
-    if (badIds.length > 0) {
-      await admin.from("timetable_substitutions").delete().eq("school_id", schoolId).in("slot_id", badIds);
-      await admin.from("timetable_slots").delete().eq("school_id", schoolId).in("id", badIds);
+  // Detect double-booked teacher at same day+period or single-teacher fallback pollution
+  const seenTeacherSlots = new Set<string>();
+  let hasTeacherConflict = false;
+  const distinctTeachers = new Set<string>();
+  for (const s of existingSlots ?? []) {
+    if (s.teacher_id) {
+      distinctTeachers.add(s.teacher_id);
+      const tk = `${s.day_of_week}:${s.period_number}:${s.teacher_id}`;
+      if (seenTeacherSlots.has(tk)) hasTeacherConflict = true;
+      seenTeacherSlots.add(tk);
     }
   }
 
+  if (!hasTestSlots && !hasTeacherConflict && distinctTeachers.size >= 3 && (existingSlots ?? []).length >= 20) {
+    return;
+  }
+
+  // Clean up test garbage or corrupted slots before inserting clean clash-free timetable
+  await admin.from("timetable_substitutions").delete().eq("school_id", schoolId);
+  await admin.from("timetable_slots").delete().eq("school_id", schoolId);
   await admin.from("admission_enquiries").delete().eq("school_id", schoolId).eq("applicant_name", "Meera Kulkarni");
 
-  await admin.from("staff_members").upsert(
-    [
-      {
-        school_id: schoolId,
-        employee_code: "TCH-043",
-        full_name: "Ms. Neha Deshmukh",
-        category: "Teacher",
-        department: "English & Humanities",
-        designation: "PGT English",
-        qualification: "M.A. English, B.Ed.",
-        phone: "+91 98220 44101",
-        email: "neha.deshmukh@greenwood.edu",
-        base_salary_inr: 64000,
-        status: "Active",
-      },
-      {
-        school_id: schoolId,
-        employee_code: "TCH-044",
-        full_name: "Mr. Vikram Rao",
-        category: "Teacher",
-        department: "Computer Science",
-        designation: "TGT Computer Science",
-        qualification: "M.C.A., B.Ed.",
-        phone: "+91 98220 44102",
-        email: "vikram.rao@greenwood.edu",
-        base_salary_inr: 62000,
-        status: "Active",
-      },
-    ],
-    { onConflict: "school_id,employee_code" },
-  );
+  const { data: currentStaff } = await admin
+    .from("staff_members")
+    .select("employee_code")
+    .eq("school_id", schoolId);
+  const existingCodes = new Set((currentStaff ?? []).map((s) => s.employee_code));
+  const extraTeachers = [
+    {
+      school_id: schoolId,
+      employee_code: "TCH-043",
+      full_name: "Ms. Neha Deshmukh",
+      category: "Teacher",
+      department: "English & Humanities",
+      designation: "PGT English",
+      qualification: "M.A. English, B.Ed.",
+      phone: "+91 98220 44101",
+      email: "neha.deshmukh@greenwood.edu",
+      base_salary_inr: 64000,
+      status: "Active",
+    },
+    {
+      school_id: schoolId,
+      employee_code: "TCH-044",
+      full_name: "Mr. Vikram Rao",
+      category: "Teacher",
+      department: "Computer Science",
+      designation: "TGT Computer Science",
+      qualification: "M.C.A., B.Ed.",
+      phone: "+91 98220 44102",
+      email: "vikram.rao@greenwood.edu",
+      base_salary_inr: 62000,
+      status: "Active",
+    },
+  ].filter((t) => !existingCodes.has(t.employee_code));
+
+  if (extraTeachers.length > 0) {
+    await admin.from("staff_members").insert(extraTeachers);
+  }
 
   const [clsRes, subRes, tRes] = await Promise.all([
     admin.from("school_classes").select("id, name").eq("school_id", schoolId).is("deleted_at", null).order("grade_order"),
@@ -836,6 +840,23 @@ async function ensureRealisticDemoTimetable(
   await admin
     .from("timetable_slots")
     .upsert(uniqueRows, { onConflict: "school_id,class_id,section_name,day_of_week,period_number" });
+
+  const { data: firstInserted } = await admin
+    .from("timetable_slots")
+    .select("id")
+    .eq("school_id", schoolId)
+    .limit(1)
+    .maybeSingle();
+  if (firstInserted) {
+    await admin.from("timetable_substitutions").insert({
+      school_id: schoolId,
+      slot_id: firstInserted.id,
+      original_teacher_id: kavita.id,
+      substitute_teacher_id: arvind.id,
+      sub_date: new Date().toISOString().slice(0, 10),
+      reason: "CBSE Board Moderation Duty",
+    });
+  }
 }
 
 export async function listTeacherAllocationsAndSubsAction() {
@@ -843,7 +864,7 @@ export async function listTeacherAllocationsAndSubsAction() {
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
   await ensureRealisticDemoTimetable(admin, ctx.schoolId);
-  const [allocRes, subsRes, teachersRes, classesRes, slotsRes, subjectsRes] = await Promise.all([
+  const [allocRes, subsRes, teachersRes, classesRes, slotsRes, subjectsRes, stuRes] = await Promise.all([
     admin
       .from("teacher_assignments")
       .select("*, staff_members(full_name), school_classes(name), subjects(name)")
@@ -857,7 +878,7 @@ export async function listTeacherAllocationsAndSubsAction() {
       .limit(50),
     admin
       .from("staff_members")
-      .select("id, full_name, department")
+      .select("id, full_name, department, email, profile_id")
       .eq("school_id", ctx.schoolId)
       .eq("category", "Teacher")
       .is("deleted_at", null)
@@ -880,17 +901,67 @@ export async function listTeacherAllocationsAndSubsAction() {
       .eq("school_id", ctx.schoolId)
       .is("deleted_at", null)
       .order("name"),
+    admin
+      .from("students")
+      .select("id, class_id, full_name, profile_id")
+      .eq("school_id", ctx.schoolId)
+      .is("deleted_at", null)
+      .limit(50),
   ]);
+
+  const allTeachers = teachersRes.data ?? [];
+  const allSlots = slotsRes.data ?? [];
+  const allAllocations = allocRes.data ?? [];
+
+  if (ctx.role === "teacher") {
+    const meTeacher = allTeachers.find(
+      (t) =>
+        t.profile_id === ctx.userId ||
+        (t.email && t.email.toLowerCase() === ctx.email.toLowerCase()) ||
+        t.full_name.toLowerCase() === ctx.userName.toLowerCase(),
+    );
+    const mySlots = meTeacher ? allSlots.filter((s) => s.teacher_id === meTeacher.id) : [];
+    const myAllocs = meTeacher ? allAllocations.filter((a) => a.teacher_id === meTeacher.id) : [];
+    return {
+      ok: true as const,
+      data: {
+        role: ctx.role,
+        userName: ctx.userName,
+        myClassId: null as string | null,
+        allocations: myAllocs,
+        substitutions: subsRes.data ?? [],
+        teachers: meTeacher ? [meTeacher] : [],
+        classes: classesRes.data ?? [],
+        slots: mySlots,
+        subjects: subjectsRes.data ?? [],
+      },
+    };
+  }
+
+  let myClassId: string | null = null;
+  if (ctx.role === "student") {
+    const meStu = (stuRes.data ?? []).find(
+      (st) =>
+        st.profile_id === ctx.userId ||
+        st.full_name.toLowerCase() === ctx.userName.toLowerCase(),
+    );
+    myClassId = meStu?.class_id ?? null;
+  }
+
+  const scopedSlots =
+    ctx.role === "student" && myClassId ? allSlots.filter((s) => s.class_id === myClassId) : allSlots;
 
   return {
     ok: true as const,
     data: {
+      role: ctx.role,
       userName: ctx.userName,
-      allocations: allocRes.data ?? [],
+      myClassId,
+      allocations: allAllocations,
       substitutions: subsRes.data ?? [],
-      teachers: teachersRes.data ?? [],
+      teachers: allTeachers,
       classes: classesRes.data ?? [],
-      slots: slotsRes.data ?? [],
+      slots: scopedSlots,
       subjects: subjectsRes.data ?? [],
     },
   };
