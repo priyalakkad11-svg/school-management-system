@@ -3,39 +3,64 @@
 import React from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Card, Select, StatusBadge } from "@/components/ui/primitives";
-import { getLiveTeachersAction } from "@/app/actions/live-data.actions";
-import type { Teacher } from "@/types/domain";
+import { listTeacherAllocationsAndSubsAction } from "@/app/actions/students-staff.actions";
+
+interface SlotItem {
+  id: string;
+  day_of_week: string;
+  period_number: number;
+  section_name: string;
+  room_no: string;
+  teacher_id: string;
+  school_classes?: { name: string } | { name: string }[] | null;
+  subjects?: { name: string } | { name: string }[] | null;
+}
+
+interface TeacherOption {
+  id: string;
+  full_name: string;
+  department: string;
+}
+
+const WEEKDAYS = [
+  { code: "Mon", label: "Monday" },
+  { code: "Tue", label: "Tuesday" },
+  { code: "Wed", label: "Wednesday" },
+  { code: "Thu", label: "Thursday" },
+  { code: "Fri", label: "Friday" },
+];
 
 export default function AdminTeacherTimetablePage() {
-  const [teachers, setTeachers] = React.useState<Teacher[]>([]);
+  const [teachers, setTeachers] = React.useState<TeacherOption[]>([]);
+  const [slots, setSlots] = React.useState<SlotItem[]>([]);
   const [teacherId, setTeacherId] = React.useState("");
 
   React.useEffect(() => {
     let active = true;
-    void getLiveTeachersAction().then((rows) => {
-      if (!active) return;
-      setTeachers(rows);
-      if (rows[0]) setTeacherId(rows[0].id);
+    void listTeacherAllocationsAndSubsAction().then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      const tList = res.data.teachers as TeacherOption[];
+      setTeachers(tList);
+      setSlots(res.data.slots as SlotItem[]);
+      if (tList[0]) setTeacherId(tList[0].id);
     });
     return () => {
       active = false;
     };
   }, []);
 
-  const teacher = teachers.find((t) => t.id === teacherId) ?? teachers[0] ?? {
-    id: "",
-    empId: "—",
-    name: "Loading Faculty...",
-    department: "General",
-    designation: "Faculty",
-    qualification: "",
-    classesAssigned: "Active Classes",
-    periodsPerWeek: 24,
-    email: "",
-    phone: "",
-    salaryGross: 0,
-    joinDate: "",
-    status: "Active" as const,
+  const teacher = teachers.find((t) => t.id === teacherId) ?? teachers[0];
+  const teacherSlots = slots.filter((s) => !teacherId || s.teacher_id === teacherId);
+
+  const getSlot = (dayCode: string, period: number) => {
+    const match = teacherSlots.find((s) => s.day_of_week === dayCode && s.period_number === period);
+    if (!match) return null;
+    const cls = Array.isArray(match.school_classes) ? match.school_classes[0]?.name : match.school_classes?.name;
+    const sub = Array.isArray(match.subjects) ? match.subjects[0]?.name : match.subjects?.name;
+    return {
+      text: `${cls ?? "Class"}–${match.section_name} • ${sub ?? ""}`,
+      room: match.room_no || "Room 201",
+    };
   };
 
   return (
@@ -49,34 +74,55 @@ export default function AdminTeacherTimetablePage() {
           label="Faculty Member"
           value={teacherId}
           onChange={(e) => setTeacherId(e.target.value)}
-          options={teachers.map((t) => ({ label: `${t.name} (${t.department})`, value: t.id }))}
+          options={teachers.map((t) => ({ label: `${t.full_name} (${t.department})`, value: t.id }))}
         />
       </div>
 
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-ink">
-            {teacher.name} • {teacher.periodsPerWeek} Periods / Week
+            {teacher?.full_name ?? "Faculty"} • {teacherSlots.length} Assigned Periods / Week
           </h2>
-          <StatusBadge tone="primary">{teacher.classesAssigned}</StatusBadge>
+          <StatusBadge tone="primary">{teacher?.department ?? "Faculty"}</StatusBadge>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-          <div className="rounded-md bg-subtle p-4">
-            <div className="font-bold text-ink">Morning Slots (P1–P3)</div>
-            <div className="text-ink-secondary pt-1">10–A, 9–B, Prep Period</div>
-          </div>
-          <div className="rounded-md bg-subtle p-4">
-            <div className="font-bold text-ink">Midday Slots (P4–P5)</div>
-            <div className="text-ink-secondary pt-1">12–Sci Calculus, Lab Coordination</div>
-          </div>
-          <div className="rounded-md bg-subtle p-4">
-            <div className="font-bold text-ink">Afternoon Slots (P6–P7)</div>
-            <div className="text-ink-secondary pt-1">10–C Mathematics, Olympiad Coaching</div>
-          </div>
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Faculty period load grid">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-subtle border-b border-line">
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Day</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">P1 (08:30)</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">P2 (09:20)</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">P3 (10:25)</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">P4 (11:30)</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">P5 (12:45)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {WEEKDAYS.map((day) => (
+                <tr key={day.code}>
+                  <td className="py-3 px-4 text-sm font-bold text-ink">{day.label}</td>
+                  {[1, 2, 3, 4, 5].map((p) => {
+                    const info = getSlot(day.code, p);
+                    return (
+                      <td key={`${day.code}-${p}`} className="py-3 px-4 text-sm">
+                        {info ? (
+                          <div className="flex flex-col items-start gap-0.5">
+                            <StatusBadge tone="primary">{info.text}</StatusBadge>
+                            <span className="text-[11px] text-ink-muted">{info.room}</span>
+                          </div>
+                        ) : (
+                          <span className="text-ink-secondary">Free Prep</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Card>
     </AppShell>
   );
 }
-

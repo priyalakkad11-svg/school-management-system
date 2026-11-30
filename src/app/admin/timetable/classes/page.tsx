@@ -34,8 +34,11 @@ export default function AdminClassTimetableViewPage() {
     let active = true;
     void listTeacherAllocationsAndSubsAction().then((res) => {
       if (!active || !res.ok || !res.data) return;
-      setClasses(res.data.classes as { id: string; name: string }[]);
+      const clsList = res.data.classes as { id: string; name: string }[];
+      setClasses(clsList);
       setSlots(res.data.slots as SlotItem[]);
+      const defaultCls = clsList.find((c) => c.name.includes("Class 10")) ?? clsList[0];
+      if (defaultCls) setSelectedClass(defaultCls.name);
     });
     return () => {
       active = false;

@@ -628,10 +628,221 @@ export async function addTimetableSlotAction(params: {
   return { ok: true };
 }
 
+async function ensureRealisticDemoTimetable(
+  admin: ReturnType<typeof createAdminClient>,
+  schoolId: string,
+) {
+  if (schoolId !== DEMO_SCHOOL_ID) return;
+
+  const { data: existingSlots } = await admin
+    .from("timetable_slots")
+    .select("id, subjects(name)")
+    .eq("school_id", schoolId);
+
+  const hasTestSlots = (existingSlots ?? []).some((s) => {
+    const sub = Array.isArray(s.subjects) ? s.subjects[0] : s.subjects;
+    return (sub?.name ?? "").toLowerCase().includes("playwright");
+  });
+
+  if (!hasTestSlots && (existingSlots ?? []).length >= 20) return;
+
+  // Clean up test garbage before inserting real timetable
+  const { data: testSubs } = await admin
+    .from("subjects")
+    .select("id")
+    .eq("school_id", schoolId)
+    .ilike("name", "%Playwright%");
+  const testSubIds = (testSubs ?? []).map((s) => s.id);
+  if (testSubIds.length > 0) {
+    const { data: badSlots } = await admin
+      .from("timetable_slots")
+      .select("id")
+      .eq("school_id", schoolId)
+      .in("subject_id", testSubIds);
+    const badIds = (badSlots ?? []).map((b) => b.id);
+    if (badIds.length > 0) {
+      await admin.from("timetable_substitutions").delete().eq("school_id", schoolId).in("slot_id", badIds);
+      await admin.from("timetable_slots").delete().eq("school_id", schoolId).in("id", badIds);
+    }
+  }
+
+  await admin.from("admission_enquiries").delete().eq("school_id", schoolId).eq("applicant_name", "Meera Kulkarni");
+
+  await admin.from("staff_members").upsert(
+    [
+      {
+        school_id: schoolId,
+        employee_code: "TCH-043",
+        full_name: "Ms. Neha Deshmukh",
+        category: "Teacher",
+        department: "English & Humanities",
+        designation: "PGT English",
+        qualification: "M.A. English, B.Ed.",
+        phone: "+91 98220 44101",
+        email: "neha.deshmukh@greenwood.edu",
+        base_salary_inr: 64000,
+        status: "Active",
+      },
+      {
+        school_id: schoolId,
+        employee_code: "TCH-044",
+        full_name: "Mr. Vikram Rao",
+        category: "Teacher",
+        department: "Computer Science",
+        designation: "TGT Computer Science",
+        qualification: "M.C.A., B.Ed.",
+        phone: "+91 98220 44102",
+        email: "vikram.rao@greenwood.edu",
+        base_salary_inr: 62000,
+        status: "Active",
+      },
+    ],
+    { onConflict: "school_id,employee_code" },
+  );
+
+  const [clsRes, subRes, tRes] = await Promise.all([
+    admin.from("school_classes").select("id, name").eq("school_id", schoolId).is("deleted_at", null).order("grade_order"),
+    admin.from("subjects").select("id, name, code").eq("school_id", schoolId).is("deleted_at", null),
+    admin.from("staff_members").select("id, full_name").eq("school_id", schoolId).eq("category", "Teacher").is("deleted_at", null),
+  ]);
+
+  const clsList = clsRes.data ?? [];
+  const subList = subRes.data ?? [];
+  const tList = tRes.data ?? [];
+  if (clsList.length === 0 || subList.length === 0 || tList.length === 0) return;
+
+  const findCls = (match: string) => clsList.find((c) => c.name.includes(match)) ?? clsList[0];
+  const findSub = (code: string, nameHint: string) =>
+    subList.find((s) => s.code === code) ??
+    subList.find((s) => s.name.toLowerCase().includes(nameHint)) ??
+    subList[0];
+  const findTeacher = (hint: string, fallbackIdx: number) =>
+    tList.find((t) => t.full_name.toLowerCase().includes(hint)) ?? tList[fallbackIdx % tList.length];
+
+  const c10 = findCls("Class 10");
+  const c9 = findCls("Class 9");
+  const c6 = findCls("Class 6");
+  const c12 = findCls("Class 12");
+
+  const math = findSub("MATH-041", "math");
+  const midMath = findSub("MID-MATH", "math");
+  const sci = findSub("SCI-086", "science");
+  const phy = findSub("PHY-042", "physics");
+  const eng = findSub("ENG-184", "english");
+  const midEng = findSub("MID-ENG", "english");
+  const cs = findSub("CS-083", "computer");
+  const hindi = findSub("MID-HIN", "hindi");
+
+  const kavita = findTeacher("kavita", 0);
+  const arvind = findTeacher("arvind", 1);
+  const neha = findTeacher("neha", 2);
+  const vikram = findTeacher("vikram", 3);
+
+  const times: Record<number, [string, string]> = {
+    1: ["08:30", "09:15"],
+    2: ["09:20", "10:05"],
+    3: ["10:25", "11:10"],
+    4: ["11:30", "12:15"],
+    5: ["12:45", "13:30"],
+  };
+
+  type SlotSeed = {
+    cls: { id: string };
+    day: "Mon" | "Tue" | "Wed" | "Thu" | "Fri";
+    p: number;
+    sub: { id: string };
+    teacher: { id: string };
+    room: string;
+  };
+
+  // Conflict-free weekly timetable across Class 10, Class 9, Class 6, Class 12
+  const schedule: SlotSeed[] = [
+    // Class 10-A
+    { cls: c10, day: "Mon", p: 1, sub: math, teacher: kavita, room: "Room 201" },
+    { cls: c10, day: "Mon", p: 2, sub: sci, teacher: arvind, room: "Room 201" },
+    { cls: c10, day: "Mon", p: 3, sub: eng, teacher: neha, room: "Room 201" },
+    { cls: c10, day: "Mon", p: 4, sub: cs, teacher: vikram, room: "CS Lab 1" },
+    { cls: c10, day: "Mon", p: 5, sub: hindi, teacher: neha, room: "Room 201" },
+
+    { cls: c10, day: "Tue", p: 1, sub: eng, teacher: neha, room: "Room 201" },
+    { cls: c10, day: "Tue", p: 2, sub: cs, teacher: vikram, room: "CS Lab 1" },
+    { cls: c10, day: "Tue", p: 3, sub: math, teacher: kavita, room: "Room 201" },
+    { cls: c10, day: "Tue", p: 4, sub: sci, teacher: arvind, room: "Physics Lab" },
+    { cls: c10, day: "Tue", p: 5, sub: math, teacher: kavita, room: "Room 201" },
+
+    { cls: c10, day: "Wed", p: 1, sub: math, teacher: kavita, room: "Room 201" },
+    { cls: c10, day: "Wed", p: 2, sub: eng, teacher: neha, room: "Room 201" },
+    { cls: c10, day: "Wed", p: 3, sub: sci, teacher: arvind, room: "Room 201" },
+    { cls: c10, day: "Wed", p: 4, sub: cs, teacher: vikram, room: "CS Lab 1" },
+
+    { cls: c10, day: "Thu", p: 1, sub: sci, teacher: arvind, room: "Physics Lab" },
+    { cls: c10, day: "Thu", p: 2, sub: math, teacher: kavita, room: "Room 201" },
+    { cls: c10, day: "Thu", p: 3, sub: cs, teacher: vikram, room: "CS Lab 1" },
+    { cls: c10, day: "Thu", p: 4, sub: eng, teacher: neha, room: "Room 201" },
+
+    { cls: c10, day: "Fri", p: 1, sub: cs, teacher: vikram, room: "CS Lab 1" },
+    { cls: c10, day: "Fri", p: 2, sub: sci, teacher: arvind, room: "Room 201" },
+    { cls: c10, day: "Fri", p: 3, sub: eng, teacher: neha, room: "Room 201" },
+    { cls: c10, day: "Fri", p: 4, sub: math, teacher: kavita, room: "Room 201" },
+
+    // Class 9-A
+    { cls: c9, day: "Mon", p: 2, sub: math, teacher: kavita, room: "Room 202" },
+    { cls: c9, day: "Tue", p: 1, sub: math, teacher: kavita, room: "Room 202" },
+    { cls: c9, day: "Wed", p: 5, sub: math, teacher: kavita, room: "Room 202" },
+    { cls: c9, day: "Thu", p: 3, sub: math, teacher: kavita, room: "Room 202" },
+    { cls: c9, day: "Fri", p: 5, sub: math, teacher: kavita, room: "Room 202" },
+
+    // Class 6-A
+    { cls: c6, day: "Mon", p: 5, sub: midMath, teacher: kavita, room: "Room 104" },
+    { cls: c6, day: "Tue", p: 4, sub: midMath, teacher: kavita, room: "Room 104" },
+    { cls: c6, day: "Wed", p: 2, sub: midMath, teacher: kavita, room: "Room 104" },
+    { cls: c6, day: "Thu", p: 4, sub: midMath, teacher: kavita, room: "Room 104" },
+    { cls: c6, day: "Fri", p: 3, sub: midMath, teacher: kavita, room: "Room 104" },
+    { cls: c6, day: "Mon", p: 1, sub: midEng, teacher: neha, room: "Room 104" },
+
+    // Class 12 Science-A
+    { cls: c12, day: "Mon", p: 4, sub: math, teacher: kavita, room: "Room 301" },
+    { cls: c12, day: "Wed", p: 3, sub: math, teacher: kavita, room: "Room 301" },
+    { cls: c12, day: "Thu", p: 1, sub: math, teacher: kavita, room: "Room 301" },
+    { cls: c12, day: "Fri", p: 2, sub: math, teacher: kavita, room: "Room 301" },
+    { cls: c12, day: "Tue", p: 1, sub: phy, teacher: arvind, room: "Physics Lab" },
+  ];
+
+  // Deduplicate by unique constraint key before upsert
+  const uniqueRows = Array.from(
+    new Map(
+      schedule.map((item) => {
+        const [start_time, end_time] = times[item.p] ?? ["08:30", "09:15"];
+        const key = `${item.cls.id}:A:${item.day}:${item.p}`;
+        return [
+          key,
+          {
+            school_id: schoolId,
+            class_id: item.cls.id,
+            section_name: "A",
+            day_of_week: item.day,
+            period_number: item.p,
+            start_time,
+            end_time,
+            subject_id: item.sub.id,
+            teacher_id: item.teacher.id,
+            room_no: item.room,
+          },
+        ];
+      }),
+    ).values(),
+  );
+
+  await admin
+    .from("timetable_slots")
+    .upsert(uniqueRows, { onConflict: "school_id,class_id,section_name,day_of_week,period_number" });
+}
+
 export async function listTeacherAllocationsAndSubsAction() {
   const ctx = await getTenantSession();
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
+  await ensureRealisticDemoTimetable(admin, ctx.schoolId);
   const [allocRes, subsRes, teachersRes, classesRes, slotsRes, subjectsRes] = await Promise.all([
     admin
       .from("teacher_assignments")
@@ -662,7 +873,7 @@ export async function listTeacherAllocationsAndSubsAction() {
       .select("id, class_id, subject_id, day_of_week, period_number, start_time, end_time, section_name, room_no, teacher_id, school_classes(name), subjects(name), staff_members(full_name)")
       .eq("school_id", ctx.schoolId)
       .order("period_number")
-      .limit(100),
+      .limit(250),
     admin
       .from("subjects")
       .select("id, name, periods_per_week")
@@ -674,6 +885,7 @@ export async function listTeacherAllocationsAndSubsAction() {
   return {
     ok: true as const,
     data: {
+      userName: ctx.userName,
       allocations: allocRes.data ?? [],
       substitutions: subsRes.data ?? [],
       teachers: teachersRes.data ?? [],
