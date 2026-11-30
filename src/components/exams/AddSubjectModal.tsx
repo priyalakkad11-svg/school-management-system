@@ -108,30 +108,59 @@ const STANDARD_SUBJECT_CATALOG: { id: string; label: string; subjects: SubjectPr
   },
 ];
 
-export function AddSubjectModal({
-  open,
+export function inferStandardFromClass(cls?: { name: string; grade_order?: number | null } | null): string {
+  if (!cls) return "secondary";
+  const lower = cls.name.toLowerCase();
+  if (lower.includes("nursery") || lower.includes("lkg") || lower.includes("ukg") || lower.includes("kg")) {
+    return "pre_primary";
+  }
+  if (lower.includes("com")) return "sr_commerce";
+  if (lower.includes("art") || lower.includes("hum")) return "sr_humanities";
+  if (lower.includes("11") || lower.includes("12") || lower.includes("sci")) return "sr_science";
+  const numMatch = lower.match(/\d+/);
+  const grade = cls.grade_order ?? (numMatch ? Number(numMatch[0]) : 10);
+  if (grade <= 0) return "pre_primary";
+  if (grade <= 5) return "primary";
+  if (grade <= 8) return "middle";
+  if (grade <= 10) return "secondary";
+  return "sr_science";
+}
+
+export interface ActiveClassTarget {
+  id: string;
+  name: string;
+  grade_order?: number | null;
+}
+
+function AddSubjectFormBody({
+  activeClass,
   onClose,
   onCreated,
 }: {
-  open: boolean;
+  activeClass?: ActiveClassTarget | null;
   onClose: () => void;
   onCreated: (subjectId: string) => Promise<void> | void;
 }) {
   const { showToast } = useToast();
-  const defaultGroup = STANDARD_SUBJECT_CATALOG[3]; // Std 9–10
-  const defaultSubject = defaultGroup.subjects[0];
+  const lockedStandardId = activeClass ? inferStandardFromClass(activeClass) : null;
+  const initialGroup =
+    STANDARD_SUBJECT_CATALOG.find((g) => g.id === (lockedStandardId ?? "secondary")) ??
+    STANDARD_SUBJECT_CATALOG[3];
+  const initialSubject = initialGroup.subjects[0];
 
-  const [standardId, setStandardId] = React.useState(defaultGroup.id);
-  const [presetCode, setPresetCode] = React.useState(defaultSubject.code);
-  const [name, setName] = React.useState(defaultSubject.name);
-  const [code, setCode] = React.useState(defaultSubject.code);
-  const [category, setCategory] = React.useState(defaultSubject.category);
-  const [maxTheory, setMaxTheory] = React.useState(String(defaultSubject.maxTheory));
-  const [maxPractical, setMaxPractical] = React.useState(String(defaultSubject.maxPractical));
+  const [standardId, setStandardId] = React.useState(initialGroup.id);
+  const [presetCode, setPresetCode] = React.useState(initialSubject.code);
+  const [name, setName] = React.useState(initialSubject.name);
+  const [code, setCode] = React.useState(initialSubject.code);
+  const [category, setCategory] = React.useState(initialSubject.category);
+  const [maxTheory, setMaxTheory] = React.useState(String(initialSubject.maxTheory));
+  const [maxPractical, setMaxPractical] = React.useState(String(initialSubject.maxPractical));
   const [saving, setSaving] = React.useState(false);
 
-  const presets =
-    STANDARD_SUBJECT_CATALOG.find((g) => g.id === standardId)?.subjects ?? defaultGroup.subjects;
+  const activeStdId = lockedStandardId ?? standardId;
+  const activeGroup =
+    STANDARD_SUBJECT_CATALOG.find((g) => g.id === activeStdId) ?? initialGroup;
+  const presets = activeGroup.subjects;
 
   const fillPreset = (preset: SubjectPreset) => {
     setPresetCode(preset.code);
@@ -175,81 +204,116 @@ export function AddSubjectModal({
       category,
       maxTheory: Number(maxTheory) || 80,
       maxPractical: Number(maxPractical) || 20,
+      classId: activeClass?.id,
     });
     setSaving(false);
     if (!res.ok || !res.data) {
       showToast(res.error ?? "Unable to create subject.", "warning");
       return;
     }
-    showToast(`Added ${res.data.name} (${res.data.code}) — enter marks below.`);
+    showToast(
+      activeClass
+        ? `Added ${res.data.name} (${res.data.code}) for ${activeClass.name} — enter marks below.`
+        : `Added ${res.data.name} (${res.data.code}) — enter marks below.`,
+    );
     onClose();
     await onCreated(res.data.id);
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Add New Subject for Marks Entry">
-      <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Select
-            label="Standard"
-            value={standardId}
-            onChange={(e) => handleStandardChange(e.target.value)}
-            options={STANDARD_SUBJECT_CATALOG.map((g) => ({ label: g.label, value: g.id }))}
-          />
-          <Select
-            label="Subject"
-            value={presetCode}
-            onChange={(e) => handlePresetChange(e.target.value)}
-            options={[
-              ...presets.map((p) => ({ label: p.name, value: p.code })),
-              { label: "Custom (Type Manually)", value: "__custom__" },
-            ]}
-          />
-        </div>
-
-        <Input
-          label="Subject Name"
-          name="edu_subject_title"
-          autoComplete="off"
-          placeholder="e.g., Robotics & Coding"
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+    <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Select
+          label="Standard"
+          value={activeStdId}
+          disabled={Boolean(lockedStandardId)}
+          onChange={(e) => handleStandardChange(e.target.value)}
+          options={
+            activeClass && lockedStandardId
+              ? [{ label: `${activeClass.name} (${activeGroup.label})`, value: lockedStandardId }]
+              : STANDARD_SUBJECT_CATALOG.map((g) => ({ label: g.label, value: g.id }))
+          }
         />
-
-        <Input
-          label="Subject Code"
-          name="edu_subject_code"
-          autoComplete="off"
-          placeholder="e.g., ROB-101"
-          required
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
+        <Select
+          label="Subject"
+          value={presetCode}
+          onChange={(e) => handlePresetChange(e.target.value)}
+          options={[
+            ...presets.map((p) => ({ label: p.name, value: p.code })),
+            { label: "Custom (Type Manually)", value: "__custom__" },
+          ]}
         />
+      </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Input
-            label="Max Theory Marks"
-            name="edu_subject_theory"
-            type="number"
-            autoComplete="off"
-            value={maxTheory}
-            onChange={(e) => setMaxTheory(e.target.value)}
-          />
-          <Input
-            label="Max Internal Marks"
-            name="edu_subject_internal"
-            type="number"
-            autoComplete="off"
-            value={maxPractical}
-            onChange={(e) => setMaxPractical(e.target.value)}
-          />
-        </div>
+      <Input
+        label="Subject Name"
+        name="edu_subject_title"
+        autoComplete="off"
+        placeholder="e.g., Mathematics"
+        required
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
 
-        <Button type="submit" variant="primary" className="w-full" disabled={saving}>
-          {saving ? "Saving..." : "Create & Select Subject"}
-        </Button>
-      </form>
+      <Input
+        label="Subject Code"
+        name="edu_subject_code"
+        autoComplete="off"
+        placeholder="e.g., MATH-041"
+        required
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+      />
+
+      <div className="grid grid-cols-2 gap-3">
+        <Input
+          label="Max Theory Marks"
+          name="edu_subject_theory"
+          type="number"
+          autoComplete="off"
+          value={maxTheory}
+          onChange={(e) => setMaxTheory(e.target.value)}
+        />
+        <Input
+          label="Max Internal Marks"
+          name="edu_subject_internal"
+          type="number"
+          autoComplete="off"
+          value={maxPractical}
+          onChange={(e) => setMaxPractical(e.target.value)}
+        />
+      </div>
+
+      <Button type="submit" variant="primary" className="w-full" disabled={saving}>
+        {saving ? "Saving..." : "Create & Select Subject"}
+      </Button>
+    </form>
+  );
+}
+
+export function AddSubjectModal({
+  open,
+  onClose,
+  onCreated,
+  activeClass,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (subjectId: string) => Promise<void> | void;
+  activeClass?: ActiveClassTarget | null;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={activeClass ? `Add Subject — ${activeClass.name}` : "Add New Subject for Marks Entry"}
+    >
+      <AddSubjectFormBody
+        key={`${open ? "open" : "closed"}-${activeClass?.id ?? "all"}`}
+        activeClass={activeClass}
+        onClose={onClose}
+        onCreated={onCreated}
+      />
     </Modal>
   );
 }

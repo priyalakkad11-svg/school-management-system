@@ -996,8 +996,9 @@ export async function listPortalAcademicDataAction() {
     leavesRes,
     noticesRes,
     staffRes,
+    classMapsRes,
   ] = await Promise.all([
-    admin.from("students").select("*, school_classes(name)").eq("school_id", ctx.schoolId).is("deleted_at", null).order("roll_no").limit(50),
+    admin.from("students").select("*, school_classes(name)").eq("school_id", ctx.schoolId).is("deleted_at", null).order("roll_no").limit(200),
     admin.from("parent_students").select("student_id, is_primary, guardians(*)").eq("school_id", ctx.schoolId).limit(30),
     admin.from("school_classes").select("id, name, grade_order").eq("school_id", ctx.schoolId).is("deleted_at", null).order("grade_order"),
     admin.from("subjects").select("id, name, code, max_theory, max_practical").eq("school_id", ctx.schoolId).is("deleted_at", null).order("name"),
@@ -1010,6 +1011,7 @@ export async function listPortalAcademicDataAction() {
     admin.from("student_leave_requests").select("*, students(full_name, section_name)").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(50),
     admin.from("notices").select("*").eq("school_id", ctx.schoolId).order("published_at", { ascending: false }).limit(30),
     admin.from("staff_members").select("id, full_name, department, designation").eq("school_id", ctx.schoolId).is("deleted_at", null).limit(50),
+    admin.from("class_subject_mappings").select("class_id, subject_id, mapped").eq("school_id", ctx.schoolId).eq("mapped", true),
   ]);
 
   return {
@@ -1031,6 +1033,7 @@ export async function listPortalAcademicDataAction() {
       leaves: leavesRes.data ?? [],
       notices: noticesRes.data ?? [],
       staff: staffRes.data ?? [],
+      classMappings: classMapsRes.data ?? [],
     },
   };
 }
@@ -1132,6 +1135,7 @@ export async function quickCreateSubjectAction(params: {
   category?: string;
   maxTheory?: number;
   maxPractical?: number;
+  classId?: string;
 }): Promise<
   ActionResult<{ id: string; name: string; code: string; maxTheory: number; maxPractical: number }>
 > {
@@ -1147,6 +1151,29 @@ export async function quickCreateSubjectAction(params: {
   const maxTheory = Math.max(0, Math.min(100, Number(params.maxTheory ?? 80)));
   const maxPractical = Math.max(0, Math.min(100, Number(params.maxPractical ?? 20)));
 
+  const linkToClass = async (subjectId: string) => {
+    if (!params.classId || params.classId === "ALL") return;
+    const { data: ay } = await auth.admin!
+      .from("academic_years")
+      .select("id")
+      .eq("school_id", auth.ctx!.schoolId)
+      .eq("status", "Active")
+      .maybeSingle();
+    if (!ay?.id) return;
+    await auth.admin!.from("class_subject_mappings").upsert(
+      {
+        school_id: auth.ctx!.schoolId,
+        academic_year_id: ay.id,
+        class_id: params.classId,
+        subject_id: subjectId,
+        periods_per_week: 4,
+        is_mandatory: true,
+        mapped: true,
+      },
+      { onConflict: "academic_year_id,class_id,subject_id" },
+    );
+  };
+
   const { data: existing } = await auth.admin
     .from("subjects")
     .select("id, name, code, max_theory, max_practical")
@@ -1156,6 +1183,11 @@ export async function quickCreateSubjectAction(params: {
     .maybeSingle();
 
   if (existing) {
+    await linkToClass(existing.id);
+    revalidatePath("/admin/setup/subjects");
+    revalidatePath("/admin/setup/subject-mapping");
+    revalidatePath("/teacher/marks-entry");
+    revalidatePath("/admin/exams/marks-entry");
     return {
       ok: true,
       data: {
@@ -1185,7 +1217,10 @@ export async function quickCreateSubjectAction(params: {
 
   if (error || !created) return { ok: false, error: getErrorMessage(error, "Unable to create subject.") };
 
+  await linkToClass(created.id);
+
   revalidatePath("/admin/setup/subjects");
+  revalidatePath("/admin/setup/subject-mapping");
   revalidatePath("/teacher/marks-entry");
   revalidatePath("/admin/exams/marks-entry");
   return {
