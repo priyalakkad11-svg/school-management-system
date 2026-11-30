@@ -2,29 +2,83 @@
 
 import React from "react";
 import Link from "next/link";
+import { Pencil, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Button, Card, Input, Select, StatusBadge } from "@/components/ui/primitives";
-import { useToast } from "@/components/ui/overlays";
+import { Button, Card, Input, Select, StatusBadge, Textarea } from "@/components/ui/primitives";
+import { ConfirmDialog, Modal, useToast } from "@/components/ui/overlays";
 import type { StatusTone } from "@/types/domain";
 import {
   createHomeworkAssignmentAction,
+  deleteHomeworkAssignmentAction,
   listPortalAcademicDataAction,
+  updateHomeworkAssignmentAction,
 } from "@/app/actions/academics-finance.actions";
+
+type HomeworkDbStatus = "Draft" | "Published" | "Closed";
+type HomeworkUiStatus = "Active" | "Grading" | "Graded" | "Draft" | "Closed";
 
 interface HomeworkItem {
   id: string;
   title: string;
+  classId: string;
   className: string;
   dueDate: string;
+  instructions: string;
   submissions: string;
-  status: "Active" | "Grading" | "Graded";
+  submissionCount: number;
+  status: HomeworkUiStatus;
+  dbStatus: HomeworkDbStatus;
 }
 
-const STATUS_TONES: Record<HomeworkItem["status"], StatusTone> = {
+const STATUS_TONES: Record<HomeworkUiStatus, StatusTone> = {
   Active: "info",
   Grading: "warning",
   Graded: "success",
+  Draft: "neutral",
+  Closed: "neutral",
 };
+
+type AcademicPayload = NonNullable<Awaited<ReturnType<typeof listPortalAcademicDataAction>>["data"]>;
+
+function normalizeDbStatus(status: string): HomeworkDbStatus {
+  if (status === "Draft" || status === "Closed") return status;
+  return "Published";
+}
+
+function mapHomeworkItems(
+  homework: AcademicPayload["homework"],
+  submissions: AcademicPayload["submissions"],
+): HomeworkItem[] {
+  const subCounts = new Map<string, number>();
+  for (const s of submissions) {
+    subCounts.set(s.assignment_id, (subCounts.get(s.assignment_id) ?? 0) + 1);
+  }
+  return homework.map((h) => {
+    const clsObj = Array.isArray(h.school_classes) ? h.school_classes[0] : h.school_classes;
+    const count = subCounts.get(h.id) ?? 0;
+    const dbStatus = normalizeDbStatus(h.status);
+    const st: HomeworkUiStatus =
+      dbStatus === "Draft"
+        ? "Draft"
+        : dbStatus === "Closed"
+          ? "Closed"
+          : count > 0
+            ? "Grading"
+            : "Active";
+    return {
+      id: h.id,
+      title: h.title,
+      classId: h.class_id,
+      className: `${clsObj?.name ?? "Class"}–${h.section_name}`,
+      dueDate: h.due_date,
+      instructions: h.instructions ?? "",
+      submissions: `${count} submitted`,
+      submissionCount: count,
+      status: st,
+      dbStatus,
+    };
+  });
+}
 
 export default function TeacherAssignmentsPage() {
   const { showToast } = useToast();
@@ -37,59 +91,34 @@ export default function TeacherAssignmentsPage() {
   const [newDue, setNewDue] = React.useState("2026-12-05");
   const [saving, setSaving] = React.useState(false);
 
+  const [editTarget, setEditTarget] = React.useState<HomeworkItem | null>(null);
+  const [editTitle, setEditTitle] = React.useState("");
+  const [editClassId, setEditClassId] = React.useState("");
+  const [editDue, setEditDue] = React.useState("");
+  const [editStatus, setEditStatus] = React.useState<HomeworkDbStatus>("Published");
+  const [editInstructions, setEditInstructions] = React.useState("");
+  const [updating, setUpdating] = React.useState(false);
+
+  const [deleteTarget, setDeleteTarget] = React.useState<HomeworkItem | null>(null);
+  const [deletingId, setDeletingId] = React.useState<string | null>(null);
+
   const loadData = React.useCallback(async () => {
     const res = await listPortalAcademicDataAction();
     if (!res.ok || !res.data) return;
-    const subCounts = new Map<string, number>();
-    for (const s of res.data.submissions) {
-      subCounts.set(s.assignment_id, (subCounts.get(s.assignment_id) ?? 0) + 1);
-    }
-    setClassOptions(res.data.classes.map((c) => ({ label: c.name, value: c.id })));
-    setItems(
-      res.data.homework.map((h) => {
-        const clsObj = Array.isArray(h.school_classes) ? h.school_classes[0] : h.school_classes;
-        const count = subCounts.get(h.id) ?? 0;
-        const st: HomeworkItem["status"] =
-          h.status === "Graded" ? "Graded" : count > 0 ? "Grading" : "Active";
-        return {
-          id: h.id,
-          title: h.title,
-          className: `${clsObj?.name ?? "Class"}–${h.section_name}`,
-          dueDate: h.due_date,
-          submissions: `${count} submitted`,
-          status: st,
-        };
-      }),
-    );
+    const clsOpts = res.data.classes.map((c) => ({ label: c.name, value: c.id }));
+    setClassOptions(clsOpts);
+    setNewClassId((prev) => prev || clsOpts[0]?.value || "");
+    setItems(mapHomeworkItems(res.data.homework, res.data.submissions));
   }, []);
 
   React.useEffect(() => {
     let active = true;
     void listPortalAcademicDataAction().then((res) => {
       if (!active || !res.ok || !res.data) return;
-      const subCounts = new Map<string, number>();
-      for (const s of res.data.submissions) {
-        subCounts.set(s.assignment_id, (subCounts.get(s.assignment_id) ?? 0) + 1);
-      }
       const clsOpts = res.data.classes.map((c) => ({ label: c.name, value: c.id }));
       setClassOptions(clsOpts);
       if (clsOpts[0]) setNewClassId(clsOpts[0].value);
-      setItems(
-        res.data.homework.map((h) => {
-          const clsObj = Array.isArray(h.school_classes) ? h.school_classes[0] : h.school_classes;
-          const count = subCounts.get(h.id) ?? 0;
-          const st: HomeworkItem["status"] =
-            h.status === "Graded" ? "Graded" : count > 0 ? "Grading" : "Active";
-          return {
-            id: h.id,
-            title: h.title,
-            className: `${clsObj?.name ?? "Class"}–${h.section_name}`,
-            dueDate: h.due_date,
-            submissions: `${count} submitted`,
-            status: st,
-          };
-        }),
-      );
+      setItems(mapHomeworkItems(res.data.homework, res.data.submissions));
     });
     return () => {
       active = false;
@@ -125,6 +154,57 @@ export default function TeacherAssignmentsPage() {
     await loadData();
   };
 
+  const openEditModal = (item: HomeworkItem) => {
+    setEditTarget(item);
+    setEditTitle(item.title);
+    setEditClassId(item.classId || classOptions[0]?.value || "");
+    setEditDue(item.dueDate);
+    setEditStatus(item.dbStatus);
+    setEditInstructions(item.instructions);
+  };
+
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    if (!editTitle.trim()) {
+      showToast("Enter an assignment title.", "warning");
+      return;
+    }
+    if (!editDue) {
+      showToast("Select a due date.", "warning");
+      return;
+    }
+    setUpdating(true);
+    const res = await updateHomeworkAssignmentAction({
+      id: editTarget.id,
+      classId: editClassId || editTarget.classId,
+      title: editTitle.trim(),
+      instructions: editInstructions,
+      dueDate: editDue,
+      status: editStatus,
+    });
+    setUpdating(false);
+    if (!res.ok) {
+      showToast(res.error ?? "Unable to update assignment.", "warning");
+      return;
+    }
+    showToast(`Updated "${editTitle.trim()}".`, "success");
+    setEditTarget(null);
+    await loadData();
+  };
+
+  const handleDelete = async (target: HomeworkItem) => {
+    setDeletingId(target.id);
+    const res = await deleteHomeworkAssignmentAction(target.id);
+    setDeletingId(null);
+    if (!res.ok) {
+      showToast(res.error ?? "Unable to delete assignment.", "warning");
+      return;
+    }
+    showToast(`Deleted "${target.title}".`, "success");
+    await loadData();
+  };
+
   const classFilters = [
     { label: "All Classes", value: "all" },
     ...Array.from(new Set(items.map((i) => i.className))).map((c) => ({ label: c, value: c })),
@@ -152,7 +232,8 @@ export default function TeacherAssignmentsPage() {
               { label: "All Statuses", value: "all" },
               { label: "Active", value: "Active" },
               { label: "Grading", value: "Grading" },
-              { label: "Graded", value: "Graded" },
+              { label: "Draft", value: "Draft" },
+              { label: "Closed", value: "Closed" },
             ]}
           />
         </div>
@@ -174,12 +255,15 @@ export default function TeacherAssignmentsPage() {
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Submissions</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Status</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Resource</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary text-right">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-sm text-ink-muted">
+                  <td colSpan={7} className="py-6 text-center text-sm text-ink-muted">
                     No homework assignments published yet.
                   </td>
                 </tr>
@@ -194,9 +278,38 @@ export default function TeacherAssignmentsPage() {
                       <StatusBadge tone={STATUS_TONES[item.status]}>{item.status}</StatusBadge>
                     </td>
                     <td className="py-3.5 px-4">
-                      <Link href="/teacher/study-material" className="text-xs font-semibold text-brand hover:underline">
+                      <Link
+                        href="/teacher/study-material"
+                        className="text-xs font-semibold text-brand hover:underline"
+                      >
                         Attach Study Material
                       </Link>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openEditModal(item)}
+                          aria-label={`Edit ${item.title}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Edit</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={deletingId === item.id}
+                          onClick={() => setDeleteTarget(item)}
+                          aria-label={`Delete ${item.title}`}
+                          className="text-danger hover:bg-danger-soft"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{deletingId === item.id ? "Deleting..." : "Delete"}</span>
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -242,7 +355,88 @@ export default function TeacherAssignmentsPage() {
           </div>
         </form>
       </Card>
+
+      <Modal
+        open={Boolean(editTarget)}
+        onClose={() => {
+          if (!updating) setEditTarget(null);
+        }}
+        title="Edit Homework Assignment"
+      >
+        <form onSubmit={handleUpdate} className="flex flex-col gap-4">
+          <Input
+            label="Assignment Title"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            placeholder="Assignment title"
+            required
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Target Class"
+              value={editClassId}
+              onChange={(e) => setEditClassId(e.target.value)}
+              options={classOptions.length ? classOptions : [{ label: "Default Class", value: "" }]}
+            />
+            <Input
+              label="Due Date"
+              type="date"
+              value={editDue}
+              onChange={(e) => setEditDue(e.target.value)}
+              required
+            />
+          </div>
+          <Select
+            label="Publication Status"
+            value={editStatus}
+            onChange={(e) => setEditStatus(normalizeDbStatus(e.target.value))}
+            options={[
+              { label: "Published (Active)", value: "Published" },
+              { label: "Draft (Hidden from Students)", value: "Draft" },
+              { label: "Closed", value: "Closed" },
+            ]}
+          />
+          <Textarea
+            label="Instructions"
+            value={editInstructions}
+            onChange={(e) => setEditInstructions(e.target.value)}
+            placeholder="Enter instructions for students..."
+            rows={3}
+          />
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={updating}
+              onClick={() => setEditTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={updating}>
+              {updating ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            void handleDelete(deleteTarget);
+          }
+        }}
+        title="Delete Homework Assignment"
+        description={
+          deleteTarget
+            ? deleteTarget.submissionCount > 0
+              ? `Delete "${deleteTarget.title}"? This assignment currently has ${deleteTarget.submissionCount} student submission(s) that will also be permanently removed.`
+              : `Are you sure you want to delete "${deleteTarget.title}"? This action cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete Assignment"
+      />
     </AppShell>
   );
 }
-

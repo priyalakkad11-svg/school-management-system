@@ -789,6 +789,64 @@ export async function createHomeworkAssignmentAction(params: {
   return { ok: true };
 }
 
+export async function updateHomeworkAssignmentAction(params: {
+  id: string;
+  classId: string;
+  title: string;
+  instructions: string;
+  dueDate: string;
+  status?: "Draft" | "Published" | "Closed";
+}): Promise<ActionResult> {
+  const auth = await requireTenantWrite("teacher_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+
+  const title = params.title.trim();
+  if (!params.id || !title || !params.classId || !params.dueDate) {
+    return { ok: false, error: "Assignment title, class, and due date are required." };
+  }
+
+  const allowedStatus = new Set(["Draft", "Published", "Closed"]);
+  const nextStatus = params.status && allowedStatus.has(params.status) ? params.status : "Published";
+
+  const { error } = await auth.admin
+    .from("homework_assignments")
+    .update({
+      class_id: params.classId,
+      title,
+      instructions: params.instructions.trim() || "Complete all questions in notebook or PDF.",
+      due_date: params.dueDate,
+      status: nextStatus,
+    })
+    .eq("id", params.id)
+    .eq("school_id", auth.ctx.schoolId);
+
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  revalidatePath("/teacher/assignments");
+  revalidatePath("/student/homework");
+  revalidatePath("/teacher");
+  revalidatePath("/student");
+  return { ok: true };
+}
+
+export async function deleteHomeworkAssignmentAction(id: string): Promise<ActionResult> {
+  const auth = await requireTenantWrite("teacher_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  if (!id) return { ok: false, error: "Assignment ID is required." };
+
+  const { error } = await auth.admin
+    .from("homework_assignments")
+    .delete()
+    .eq("id", id)
+    .eq("school_id", auth.ctx.schoolId);
+
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  revalidatePath("/teacher/assignments");
+  revalidatePath("/student/homework");
+  revalidatePath("/teacher");
+  revalidatePath("/student");
+  return { ok: true };
+}
+
 export async function submitStudentHomeworkAction(params: {
   assignmentId?: string;
   submissionText: string;
@@ -1057,7 +1115,10 @@ export async function listPortalAcademicDataAction() {
       exams: examsRes.data ?? [],
       marks: marksRes.data ?? [],
       receipts: receiptsRes.data ?? [],
-      homework: homeworkRes.data ?? [],
+      homework:
+        ctx.role === "student" || ctx.role === "parent"
+          ? (homeworkRes.data ?? []).filter((h) => h.status !== "Draft")
+          : (homeworkRes.data ?? []),
       submissions: submissionsRes.data ?? [],
       materials: materialsRes.data ?? [],
       leaves: leavesRes.data ?? [],
