@@ -61,11 +61,12 @@ const ICONS: Record<NavItemConfig["iconName"], React.ComponentType<{ className?:
 };
 
 const PORTAL_BRANDING: Record<
-  "admin" | "teacher" | "student" | "parent" | "super_admin",
+  "admin" | "teacher" | "student" | "parent" | "super_admin" | "staff",
   { code: string; title: string; badgeTone: string }
 > = {
   super_admin: { code: "SA", title: "EduCore Platform", badgeTone: "bg-brand text-ink-on-dark" },
   admin: { code: "EC", title: "EduCore Admin", badgeTone: "bg-brand text-ink-on-dark" },
+  staff: { code: "ST", title: "Staff & Ops", badgeTone: "bg-accent text-ink-on-dark" },
   teacher: { code: "TP", title: "Teacher Portal", badgeTone: "bg-accent text-ink-on-dark" },
   student: { code: "SP", title: "Student Portal", badgeTone: "bg-brand text-ink-on-dark" },
   parent: { code: "PP", title: "Parent Portal", badgeTone: "bg-brand text-ink-on-dark" },
@@ -195,24 +196,26 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
       : fallbackShellRole;
 
   const navRole: PortalRole | "staff" | "super_admin" =
-    role === "common"
-      ? user.role === "super_admin" ||
-        user.role === "teacher" ||
-        user.role === "student" ||
-        user.role === "parent" ||
-        user.role === "staff"
-        ? user.role
-        : "admin"
-      : role;
+    tenantCtx?.role === "staff"
+      ? "staff"
+      : role === "common"
+        ? user.role === "super_admin" ||
+          user.role === "teacher" ||
+          user.role === "student" ||
+          user.role === "parent" ||
+          user.role === "staff"
+          ? user.role
+          : "admin"
+        : role;
 
-  const rawNavItems = getNavForRole(navRole);
+  const rawNavItems = getNavForRole(navRole, tenantCtx?.subRole);
   const enabledModules = tenantCtx?.school?.enabledModules;
   const navItems =
-    enabledModules && navRole === "admin"
+    enabledModules && (navRole === "admin" || navRole === "staff")
       ? rawNavItems.filter((item) => !item.moduleKey || enabledModules.includes(item.moduleKey))
       : rawNavItems;
 
-  const baseBranding = PORTAL_BRANDING[shellRole];
+  const baseBranding = PORTAL_BRANDING[navRole === "staff" ? "staff" : shellRole];
   const branding =
     shellRole !== "super_admin" &&
     tenantCtx?.school?.schoolCode &&

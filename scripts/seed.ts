@@ -43,6 +43,7 @@ const DEMO_SCHOOL_ID = "11111111-1111-4111-8111-111111111111";
 
 interface SeedAccount {
   role: UserRole;
+  subRole?: string;
   userCode: string;
   email: string;
   fullName: string;
@@ -90,6 +91,7 @@ const SEED_ACCOUNTS: SeedAccount[] = [
   },
   {
     role: "staff",
+    subRole: "librarian",
     userCode: "STF-011",
     email: "mohan.joshi@greenwood.edu",
     fullName: "Mohan Joshi",
@@ -130,6 +132,7 @@ async function main() {
         email_confirm: true,
         app_metadata: {
           role: acc.role,
+          sub_role: acc.subRole ?? null,
           school_id: DEMO_SCHOOL_ID,
           user_code: acc.userCode,
           full_name: acc.fullName,
@@ -150,6 +153,7 @@ async function main() {
         email_confirm: true,
         app_metadata: {
           role: acc.role,
+          sub_role: acc.subRole ?? null,
           school_id: DEMO_SCHOOL_ID,
           user_code: acc.userCode,
           full_name: acc.fullName,
@@ -167,6 +171,7 @@ async function main() {
         email: acc.email,
         full_name: acc.fullName,
         role: acc.role,
+        sub_role: acc.subRole ?? null,
         initials: acc.initials,
         subtitle: acc.subtitle,
         phone: acc.phone,

@@ -96,7 +96,55 @@ export const PARENT_NAV: NavItemConfig[] = [
   { label: "Apply Leave", href: "/parent/leave", iconName: "calendar" },
 ];
 
-export function getNavForRole(role: PortalRole | "staff" | "super_admin"): NavItemConfig[] {
+export function getStaffNavForSubRole(subRole?: string | null): NavItemConfig[] {
+  const base: NavItemConfig[] = [
+    { label: "Staff Directory", href: "/admin/staff", iconName: "briefcase" },
+    { label: "Staff Attendance", href: "/admin/staff/attendance", iconName: "checkSquare" },
+    { label: "Payroll & Slips", href: "/admin/staff/payroll", iconName: "creditCard" },
+  ];
+
+  switch (subRole) {
+    case "librarian":
+      return [
+        { label: "Library Catalog", href: "/admin/library/books", moduleKey: "library", iconName: "book" },
+        { label: "Issue & Return", href: "/admin/library/circulation", moduleKey: "library", iconName: "book" },
+        { label: "Members & Fines", href: "/admin/library/members", moduleKey: "library", iconName: "users" },
+        ...base,
+      ];
+    case "accountant":
+      return [
+        { label: "Fee Collection", href: "/admin/fees/collect", moduleKey: "fees", iconName: "creditCard" },
+        { label: "Defaulters", href: "/admin/fees/defaulters", moduleKey: "fees", iconName: "creditCard" },
+        { label: "Reports & Audit", href: "/admin/reports", moduleKey: "reports", iconName: "fileText" },
+        ...base,
+      ];
+    case "transport":
+      return [
+        { label: "Transport Routes", href: "/admin/transport/routes", moduleKey: "transport", iconName: "bus" },
+        { label: "Vehicles & Drivers", href: "/admin/transport/vehicles", moduleKey: "transport", iconName: "bus" },
+        ...base,
+      ];
+    case "hostel":
+      return [
+        { label: "Hostel Rooms", href: "/admin/hostel/rooms", moduleKey: "hostel", iconName: "building" },
+        { label: "Room Allocations", href: "/admin/hostel/allocations", moduleKey: "hostel", iconName: "building" },
+        ...base,
+      ];
+    case "receptionist":
+      return [
+        { label: "Students", href: "/admin/students", moduleKey: "students", iconName: "users" },
+        { label: "Notices", href: "/admin/communication/notices", moduleKey: "communication", iconName: "bell" },
+        ...base,
+      ];
+    default:
+      return base;
+  }
+}
+
+export function getNavForRole(
+  role: PortalRole | "staff" | "super_admin",
+  subRole?: string | null,
+): NavItemConfig[] {
   switch (role) {
     case "super_admin":
       return PLATFORM_NAV;
@@ -106,8 +154,9 @@ export function getNavForRole(role: PortalRole | "staff" | "super_admin"): NavIt
       return STUDENT_NAV;
     case "parent":
       return PARENT_NAV;
-    case "admin":
     case "staff":
+      return getStaffNavForSubRole(subRole);
+    case "admin":
     default:
       return ADMIN_NAV;
   }
