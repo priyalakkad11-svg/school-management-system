@@ -863,10 +863,17 @@ export async function listSchoolHolidaysAction() {
   if (ctx.schoolId === DEMO_SCHOOL_ID) {
     const existingKeys = new Set(rows.map((r) => `${r.holiday_date}::${r.title.toLowerCase()}`));
     const extraHolidays = [
-      { title: "Makar Sankranti", holiday_date: "2027-01-14", category: "Gazetted" },
-      { title: "Maha Shivaratri", holiday_date: "2027-02-26", category: "Gazetted" },
-      { title: "Holi Festival Break", holiday_date: "2027-03-24", category: "Gazetted" },
-    ].filter((h) => !existingKeys.has(`${h.holiday_date}::${h.title.toLowerCase()}`));
+      { title: "Independence Day", holiday_date: "2026-08-15", end_date: null, category: "Gazetted" },
+      { title: "Gandhi Jayanti", holiday_date: "2026-10-02", end_date: null, category: "Gazetted" },
+      { title: "Diwali & Autumn Break", holiday_date: "2026-10-20", end_date: "2026-10-25", category: "School Vacation" },
+      { title: "Guru Nanak Jayanti", holiday_date: "2026-11-15", end_date: null, category: "Optional" },
+      { title: "Winter & Christmas Vacation", holiday_date: "2026-12-25", end_date: "2027-01-03", category: "School Vacation" },
+      { title: "Makar Sankranti", holiday_date: "2027-01-14", end_date: null, category: "Festival" },
+      { title: "Republic Day", holiday_date: "2027-01-26", end_date: null, category: "Gazetted" },
+      { title: "Pre-Board Study Break", holiday_date: "2027-02-15", end_date: "2027-02-17", category: "Exam Break" },
+      { title: "Maha Shivaratri", holiday_date: "2027-02-26", end_date: null, category: "Optional" },
+      { title: "Holi Festival Break", holiday_date: "2027-03-24", end_date: "2027-03-25", category: "Festival" },
+    ].filter((h) => !existingKeys.has(`${h.holiday_date}::${h.title.toLowerCase()}`) && rows.length < 5);
 
     if (extraHolidays.length > 0) {
       await admin
@@ -886,20 +893,41 @@ export async function listSchoolHolidaysAction() {
 
 export async function addSchoolHolidayAction(params: {
   title: string;
-  holidayDate: string;
-  category: "Gazetted" | "Academic" | "Exam" | "Event";
+  startDate?: string;
+  holidayDate?: string;
+  endDate?: string;
+  category:
+    | "Gazetted"
+    | "Festival"
+    | "School Vacation"
+    | "Exam Break"
+    | "Optional"
+    | "Academic"
+    | "Exam"
+    | "Event";
 }): Promise<ActionResult> {
   const auth = await requireTenantWrite("admin_only");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const start = (params.startDate ?? params.holidayDate ?? "").trim();
+  const title = params.title.trim();
+  if (!title || !start) {
+    return { ok: false, error: "Holiday title and start date are required." };
+  }
+  const end = params.endDate?.trim();
+  const resolvedEnd = end && end >= start ? end : null;
+
   const { error } = await auth.admin.from("school_holidays").insert({
     school_id: auth.ctx.schoolId,
-    title: params.title.trim(),
-    holiday_date: params.holidayDate,
+    title,
+    holiday_date: start,
+    end_date: resolvedEnd,
     category: params.category,
   });
   if (error) return { ok: false, error: getErrorMessage(error) };
   revalidatePath("/admin/communication/holidays");
   revalidatePath("/student/holidays");
+  revalidatePath("/teacher/holidays");
+  revalidatePath("/parent/holidays");
   revalidatePath("/student/notices");
   return { ok: true };
 }

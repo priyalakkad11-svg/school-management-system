@@ -2563,6 +2563,7 @@ export type Database = {
         Row: {
           category: string
           created_at: string
+          end_date: string | null
           holiday_date: string
           id: string
           school_id: string
@@ -2571,6 +2572,7 @@ export type Database = {
         Insert: {
           category?: string
           created_at?: string
+          end_date?: string | null
           holiday_date: string
           id?: string
           school_id: string
@@ -2579,6 +2581,7 @@ export type Database = {
         Update: {
           category?: string
           created_at?: string
+          end_date?: string | null
           holiday_date?: string
           id?: string
           school_id?: string

@@ -62,6 +62,7 @@ export const TEACHER_NAV: NavItemConfig[] = [
   { label: "Marks Entry", href: "/teacher/marks-entry", iconName: "award" },
   { label: "Students", href: "/teacher/students", iconName: "users" },
   { label: "Apply Leave", href: "/teacher/leave", iconName: "calendar" },
+  { label: "Holidays", href: "/teacher/holidays", iconName: "calendar" },
   { label: "Messages", href: "/teacher/messages", iconName: "mail" },
   { label: "My Profile", href: "/teacher/profile", iconName: "user" },
 ];
@@ -91,6 +92,7 @@ export const PARENT_NAV: NavItemConfig[] = [
   { label: "Homework Status", href: "/parent/homework", iconName: "fileText" },
   { label: "Teacher Messages", href: "/parent/messages", iconName: "mail" },
   { label: "Notices & Events", href: "/parent/notices", iconName: "bell" },
+  { label: "Holidays", href: "/parent/holidays", iconName: "calendar" },
   { label: "Apply Leave", href: "/parent/leave", iconName: "calendar" },
 ];
 

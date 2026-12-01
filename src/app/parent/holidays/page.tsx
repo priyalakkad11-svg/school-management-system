@@ -1,0 +1,9 @@
+import { HolidaysView } from "@/components/templates/HolidaysView";
+import { HolidayService } from "@/services/school.service";
+
+export const dynamic = "force-dynamic";
+
+export default async function ParentHolidaysPage() {
+  const holidays = await HolidayService.list();
+  return <HolidaysView portal="parent" initialHolidays={holidays} />;
+}

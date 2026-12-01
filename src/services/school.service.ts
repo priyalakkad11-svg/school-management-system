@@ -1,4 +1,10 @@
 import {
+  addSchoolHolidayAction,
+  listSchoolHolidaysAction,
+} from "@/app/actions/academics-finance.actions";
+import { mapHolidayRow } from "@/lib/holiday-utils";
+import type { HolidayType, SchoolHolidayItem } from "@/types/domain";
+import {
   getLiveAuditLogsAction,
   getLiveBooksAction,
   getLiveComplaintsAction,
@@ -69,4 +75,20 @@ export const CommunicationService = {
   listMessages: () => getLiveMessagesAction(),
   listComplaints: () => getLiveComplaintsAction(),
   listNotifications: () => getLiveNotificationsAction(),
+};
+
+export const HolidayService = {
+  list: async (): Promise<SchoolHolidayItem[]> => {
+    const res = await listSchoolHolidaysAction();
+    if (!res.ok || !res.data) return [];
+    return res.data
+      .map(mapHolidayRow)
+      .filter((item): item is SchoolHolidayItem => item !== null);
+  },
+  add: (params: {
+    title: string;
+    startDate: string;
+    endDate?: string;
+    category: HolidayType;
+  }) => addSchoolHolidayAction(params),
 };

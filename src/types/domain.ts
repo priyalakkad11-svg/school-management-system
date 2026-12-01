@@ -15,6 +15,24 @@ export type StaffSubRole =
 
 export type StatusTone = "success" | "warning" | "danger" | "info" | "primary" | "neutral";
 
+export type HolidayType =
+  | "Gazetted"
+  | "Festival"
+  | "School Vacation"
+  | "Exam Break"
+  | "Optional";
+
+export interface SchoolHolidayItem {
+  id: string;
+  schoolId: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+  resumesOn: string;
+  type: HolidayType;
+  durationDays: number;
+}
+
 export interface SessionUser {
   id: string;
   name: string;
