@@ -238,9 +238,14 @@ export default function StudentLibraryPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="School library catalog">
+        <div
+          className="max-h-[420px] overflow-x-auto overflow-y-auto rounded-md border border-line"
+          tabIndex={0}
+          role="region"
+          aria-label="School library catalog"
+        >
           <table className="w-full text-left border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-subtle">
               <tr className="bg-subtle border-b border-line">
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Book &amp; ISBN</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Author</th>
