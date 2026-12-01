@@ -103,6 +103,36 @@ const DEMO_LIBRARY_BOOKS = [
     total_copies: 7,
     available_copies: 6,
   },
+  {
+    accession_no: "LIB-1013",
+    isbn: "978-0099590088",
+    title: "Sapiens: A Brief History of Humankind",
+    author: "Yuval Noah Harari",
+    category: "History",
+    shelf_code: "Rack D-04",
+    total_copies: 4,
+    available_copies: 0,
+  },
+  {
+    accession_no: "LIB-1014",
+    isbn: "978-0132350884",
+    title: "Clean Code",
+    author: "Robert C. Martin",
+    category: "Computer Science",
+    shelf_code: "Rack E-01",
+    total_copies: 3,
+    available_copies: 0,
+  },
+  {
+    accession_no: "LIB-1015",
+    isbn: "978-8174506399",
+    title: "NCERT Biology Class 12",
+    author: "NCERT Editorial Board",
+    category: "Science",
+    shelf_code: "Rack A-06",
+    total_copies: 10,
+    available_copies: 0,
+  },
 ];
 
 /**

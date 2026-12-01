@@ -284,8 +284,8 @@ export default function StudentLibraryPage() {
                         {book.shelf}
                       </td>
                       <td className="py-3 px-4">
-                        <StatusBadge tone={book.available > 0 ? "success" : "warning"}>
-                          {book.available}/{book.total} avail
+                        <StatusBadge tone={book.available > 0 ? "success" : "danger"}>
+                          {book.available > 0 ? `${book.available}/${book.total} avail` : `0/${book.total} unavailable`}
                         </StatusBadge>
                       </td>
                       <td className="py-3 px-4 text-right">
