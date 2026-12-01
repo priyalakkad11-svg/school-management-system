@@ -232,18 +232,15 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
 
   const mobileBottomItems = navItems.slice(0, 4);
 
-  const isNavActive = (href: string) => {
-    if (
-      href === "/platform" ||
-      href === "/admin" ||
-      href === "/teacher" ||
-      href === "/student" ||
-      href === "/parent"
-    ) {
-      return pathname === href;
-    }
-    return pathname === href || pathname.startsWith(`${href}/`);
-  };
+  const activeNavHref = navItems.reduce<string>((best, item) => {
+    const isMatch = PORTAL_ROOTS.has(item.href)
+      ? pathname === item.href
+      : pathname === item.href || pathname.startsWith(`${item.href}/`);
+    if (!isMatch) return best;
+    return item.href.length > best.length ? item.href : best;
+  }, "");
+
+  const isNavActive = (href: string) => href === activeNavHref;
 
   const handleEndSupport = async () => {
     setEndingSupport(true);

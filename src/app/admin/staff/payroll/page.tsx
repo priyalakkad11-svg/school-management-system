@@ -77,7 +77,9 @@ export default function PayrollSalaryListPage() {
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold text-ink">Payroll Slips Register</h2>
-          <span className="text-xs text-ink-muted">{rows.length} slips</span>
+          <span className="text-xs text-ink-muted">
+            {rows.length} {rows.length === 1 ? "slip" : "slips"}
+          </span>
         </div>
 
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Payroll register">

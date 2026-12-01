@@ -264,18 +264,25 @@ export async function getLivePayrollAction(): Promise<PayrollRecord[]> {
   if ((slipsRes.data?.length ?? 0) > 0) {
     return (slipsRes.data ?? []).map((p) => {
       const sm = Array.isArray(p.staff_members) ? p.staff_members[0] : p.staff_members;
+      const gross = Number(p.gross_inr);
+      const basic = Math.round(gross * 0.7);
+      const hra = Math.round(gross * 0.2);
+      const allowance = Math.max(0, gross - basic - hra);
+      const totalDeductions = Number(p.deductions_inr);
+      const pt = totalDeductions >= 200 ? 200 : 0;
+      const pf = Math.max(0, totalDeductions - pt);
       return {
         id: p.id,
         empId: sm?.employee_code ?? "EMP",
         name: sm?.full_name ?? "Staff",
         designation: sm?.designation ?? "Staff",
         month: p.month_label,
-        basic: Math.round(Number(p.gross_inr) * 0.7),
-        hra: Math.round(Number(p.gross_inr) * 0.2),
-        allowance: Math.round(Number(p.gross_inr) * 0.1),
-        pf: Number(p.deductions_inr),
+        basic,
+        hra,
+        allowance,
+        pf,
         tds: 0,
-        pt: 200,
+        pt,
         netPay: Number(p.net_inr),
         bankRef: `SAL-${p.id.slice(0, 6).toUpperCase()}`,
         status: p.status === "Paid" || p.status === "Processed" ? "Processed" : "Pending",
@@ -285,8 +292,11 @@ export async function getLivePayrollAction(): Promise<PayrollRecord[]> {
 
   return (membersRes.data ?? []).map((m) => {
     const basic = Number(m.base_salary_inr);
+    const hra = Math.round(basic * 0.25);
     const allowance = Number(m.allowances_inr);
-    const ded = Number(m.deductions_inr);
+    const totalDeductions = Number(m.deductions_inr);
+    const pt = totalDeductions >= 200 ? 200 : 0;
+    const pf = Math.max(0, totalDeductions - pt);
     return {
       id: m.id,
       empId: m.employee_code,
@@ -294,12 +304,12 @@ export async function getLivePayrollAction(): Promise<PayrollRecord[]> {
       designation: m.designation,
       month: "November 2026",
       basic,
-      hra: Math.round(basic * 0.25),
+      hra,
       allowance,
-      pf: ded,
+      pf,
       tds: 0,
-      pt: 200,
-      netPay: Math.max(0, basic + allowance - ded),
+      pt,
+      netPay: Math.max(0, basic + hra + allowance - totalDeductions),
       bankRef: `SAL-${m.employee_code}`,
       status: "Pending",
     };
