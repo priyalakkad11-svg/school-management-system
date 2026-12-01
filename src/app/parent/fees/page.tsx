@@ -7,6 +7,7 @@ import { Button, Card, Input, Select, StatusBadge } from "@/components/ui/primit
 import { useToast } from "@/components/ui/overlays";
 import {
   ACTIVE_CHILD_CHANGE_EVENT,
+  formatWardOptionLabel,
   pickActiveChildId,
   setStoredActiveChildId,
 } from "@/lib/active-child";
@@ -41,9 +42,10 @@ export default function ParentFeesPage() {
   const applyLedgerData = React.useCallback(
     (data: NonNullable<Awaited<ReturnType<typeof listPortalAcademicDataAction>>["data"]>, preferredStudentId?: string) => {
       const cOpts = data.students.map((s) => ({
-        label: `${s.full_name} (${s.section_name})`,
+        label: formatWardOptionLabel(s),
         value: s.id,
       }));
+      const wardLabelMap = new Map(cOpts.map((c) => [c.value, c.label]));
       setChildOptions(cOpts);
 
       const dueRows: ParentFeeRow[] = data.students
@@ -51,7 +53,7 @@ export default function ParentFeesPage() {
         .map((s) => ({
           id: `due-${s.id}`,
           studentId: s.id,
-          child: `${s.full_name} (${s.section_name})`,
+          child: wardLabelMap.get(s.id) ?? formatWardOptionLabel(s),
           head: "Outstanding Tuition Balance",
           due: "Current Term",
           amountInr: Number(s.fee_balance_inr),
@@ -63,7 +65,7 @@ export default function ParentFeesPage() {
         return {
           id: r.id,
           studentId: r.student_id,
-          child: stu?.full_name ?? "Student",
+          child: wardLabelMap.get(r.student_id) ?? stu?.full_name ?? "Student",
           head: `Receipt ${r.receipt_number} (${r.payment_mode})`,
           due: new Date(r.paid_at).toLocaleDateString("en-IN"),
           amountInr: Number(r.amount_inr),

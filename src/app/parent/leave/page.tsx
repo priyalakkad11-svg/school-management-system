@@ -7,6 +7,7 @@ import { Button, Card, Input, Select, StatusBadge, Textarea } from "@/components
 import { useToast } from "@/components/ui/overlays";
 import {
   ACTIVE_CHILD_CHANGE_EVENT,
+  formatWardOptionLabel,
   pickActiveChildId,
   setStoredActiveChildId,
 } from "@/lib/active-child";
@@ -35,9 +36,10 @@ export default function ParentLeavePage() {
   const applyLeaveData = React.useCallback(
     (data: NonNullable<Awaited<ReturnType<typeof listPortalAcademicDataAction>>["data"]>, preferredId?: string) => {
       const cOpts = data.students.map((s) => ({
-        label: `${s.full_name} (${s.section_name})`,
+        label: formatWardOptionLabel(s),
         value: s.id,
       }));
+      const wardLabelMap = new Map(cOpts.map((c) => [c.value, c.label]));
       setChildOptions(cOpts);
       const picked = pickActiveChildId(
         cOpts.map((c) => c.value),
@@ -50,7 +52,7 @@ export default function ParentLeavePage() {
           return {
             id: l.id,
             studentId: l.student_id,
-            child: stu?.full_name ?? "Student",
+            child: wardLabelMap.get(l.student_id) ?? stu?.full_name ?? "Student",
             dates: `${l.from_date} – ${l.to_date}`,
             reason: l.reason,
             status: l.status,

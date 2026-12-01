@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
 import {
   ACTIVE_CHILD_CHANGE_EVENT,
+  formatWardOptionLabel,
   pickActiveChildId,
   setStoredActiveChildId,
 } from "@/lib/active-child";
@@ -34,7 +35,7 @@ export default function ParentResultsPage() {
     void listPortalAcademicDataAction().then((res) => {
       if (!active || !res.ok || !res.data) return;
       const cOpts = res.data.students.map((s) => ({
-        label: `${s.full_name} (${s.section_name})`,
+        label: formatWardOptionLabel(s),
         value: s.id,
       }));
       const eOpts = res.data.exams.map((ex) => ({ label: ex.name, value: ex.id }));

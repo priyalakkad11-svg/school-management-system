@@ -6,6 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Select, StatusBadge } from "@/components/ui/primitives";
 import {
   ACTIVE_CHILD_CHANGE_EVENT,
+  formatWardOptionLabel,
   pickActiveChildId,
   setStoredActiveChildId,
 } from "@/lib/active-child";
@@ -37,7 +38,7 @@ export default function ParentAttendancePage() {
       if (!active) return;
       if (acad.ok && acad.data) {
         const opts = acad.data.students.map((s) => ({
-          label: `${s.full_name} (${s.section_name})`,
+          label: formatWardOptionLabel(s),
           value: s.id,
         }));
         setChildOptions(opts);

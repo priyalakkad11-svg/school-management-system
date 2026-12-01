@@ -33,3 +33,17 @@ export function pickActiveChildId(validIds: string[], preferredId?: string | nul
   if (stored && validIds.includes(stored)) return stored;
   return validIds[0];
 }
+
+export function formatWardOptionLabel(student: {
+  full_name: string;
+  section_name?: string | null;
+  school_classes?: { name: string } | { name: string }[] | null;
+}): string {
+  const cls = Array.isArray(student.school_classes)
+    ? student.school_classes[0]
+    : student.school_classes;
+  const sec = student.section_name || "A";
+  return cls?.name
+    ? `${student.full_name} (${cls.name}–${sec})`
+    : `${student.full_name} (${sec})`;
+}
