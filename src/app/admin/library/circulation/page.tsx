@@ -24,7 +24,9 @@ export default function LibraryCirculationPage() {
   const { showToast } = useToast();
   const [issues, setIssues] = React.useState<LoanRow[]>([]);
   const [bookOptions, setBookOptions] = React.useState<{ label: string; value: string }[]>([]);
-  const [memberOptions, setMemberOptions] = React.useState<{ label: string; value: string }[]>([]);
+  const [memberOptions, setMemberOptions] = React.useState<
+    { label: string; value: string; cleanName: string }[]
+  >([]);
   const [selectedMemberId, setSelectedMemberId] = React.useState("");
   const [selectedBookId, setSelectedBookId] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -58,6 +60,7 @@ export default function LibraryCirculationPage() {
     const members = students.map((s) => ({
       label: `${s.admissionId} — ${s.name} (${s.className})`,
       value: s.id,
+      cleanName: s.name,
     }));
     setMemberOptions(members);
     setSelectedMemberId((prev) => prev || (members[0]?.value ?? ""));
@@ -94,6 +97,7 @@ export default function LibraryCirculationPage() {
       const members = students.map((s) => ({
         label: `${s.admissionId} — ${s.name} (${s.className})`,
         value: s.id,
+        cleanName: s.name,
       }));
       setMemberOptions(members);
       if (members[0]) setSelectedMemberId(members[0].value);
@@ -110,19 +114,20 @@ export default function LibraryCirculationPage() {
       return;
     }
     setBusy(true);
-    const memberLabel = memberOptions.find((m) => m.value === selectedMemberId)?.label ?? "Student Member";
+    const memberObj = memberOptions.find((m) => m.value === selectedMemberId);
+    const memberName = memberObj?.cleanName ?? "Student Member";
     const res = await issueOrReturnLibraryBookAction({
       mode: "issue",
       bookId: selectedBookId,
       memberId: selectedMemberId || undefined,
-      memberName: memberLabel,
+      memberName,
     });
     setBusy(false);
     if (!res.ok) {
       showToast(res.error ?? "Unable to issue book.", "warning");
       return;
     }
-    showToast(`Issued book to ${memberLabel}.`, "success");
+    showToast(`Issued book to ${memberName}.`, "success");
     await reload();
   };
 

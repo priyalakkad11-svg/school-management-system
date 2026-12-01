@@ -211,12 +211,54 @@ export async function getLiveLeavesAction(): Promise<LeaveRequest[]> {
 }
 
 export async function getLivePayrollAction(): Promise<PayrollRecord[]> {
-  const schoolId = await resolveScopeSchoolId();
-  if (!schoolId) return [];
+  const ctx = await getTenantSession();
+  if (!ctx) return [];
   const admin = createAdminClient();
+
+  let scopedStaffId: string | null = null;
+  if (ctx.role === "staff" || ctx.role === "teacher") {
+    const { data: byProf } = await admin
+      .from("staff_members")
+      .select("id")
+      .eq("school_id", ctx.schoolId)
+      .eq("profile_id", ctx.userId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (byProf?.id) {
+      scopedStaffId = byProf.id;
+    } else if (ctx.email) {
+      const { data: byEmail } = await admin
+        .from("staff_members")
+        .select("id")
+        .eq("school_id", ctx.schoolId)
+        .ilike("email", ctx.email)
+        .is("deleted_at", null)
+        .maybeSingle();
+      scopedStaffId = byEmail?.id ?? "";
+    } else {
+      scopedStaffId = "";
+    }
+    if (!scopedStaffId) return [];
+  }
+
+  let slipsQuery = admin
+    .from("payroll_slips")
+    .select("*, staff_members(employee_code, full_name, designation)")
+    .eq("school_id", ctx.schoolId);
+  let membersQuery = admin
+    .from("staff_members")
+    .select("*")
+    .eq("school_id", ctx.schoolId)
+    .is("deleted_at", null);
+
+  if (scopedStaffId) {
+    slipsQuery = slipsQuery.eq("staff_id", scopedStaffId);
+    membersQuery = membersQuery.eq("id", scopedStaffId);
+  }
+
   const [slipsRes, membersRes] = await Promise.all([
-    admin.from("payroll_slips").select("*, staff_members(employee_code, full_name, designation)").eq("school_id", schoolId).order("created_at", { ascending: false }),
-    admin.from("staff_members").select("*").eq("school_id", schoolId).is("deleted_at", null).limit(50),
+    slipsQuery.order("created_at", { ascending: false }),
+    membersQuery.limit(50),
   ]);
 
   if ((slipsRes.data?.length ?? 0) > 0) {
@@ -236,7 +278,7 @@ export async function getLivePayrollAction(): Promise<PayrollRecord[]> {
         pt: 200,
         netPay: Number(p.net_inr),
         bankRef: `SAL-${p.id.slice(0, 6).toUpperCase()}`,
-        status: p.status === "Paid" ? "Processed" : "Pending",
+        status: p.status === "Paid" || p.status === "Processed" ? "Processed" : "Pending",
       };
     });
   }

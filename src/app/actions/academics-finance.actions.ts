@@ -697,6 +697,7 @@ export async function issueOrReturnLibraryBookAction(params: {
 
   revalidatePath("/admin/library/books");
   revalidatePath("/admin/library/circulation");
+  revalidatePath("/admin/library/members");
   revalidatePath("/student/library");
   return { ok: true };
 }
@@ -1241,12 +1242,38 @@ export async function settleLibraryFineAction(params: {
 }): Promise<ActionResult> {
   const auth = await requireTenantWrite("staff_or_admin");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+
+  const { data: existingIssue } = await auth.admin
+    .from("library_issues")
+    .select("id, book_id, status")
+    .eq("id", params.issueId)
+    .eq("school_id", auth.ctx.schoolId)
+    .maybeSingle();
+  if (!existingIssue) return { ok: false, error: "Library issue record not found." };
+
   const { error } = await auth.admin
     .from("library_issues")
     .update({ fine_inr: 0, status: "Returned", returned_on: new Date().toISOString().slice(0, 10) })
     .eq("id", params.issueId)
     .eq("school_id", auth.ctx.schoolId);
   if (error) return { ok: false, error: getErrorMessage(error) };
+
+  if (existingIssue.status !== "Returned") {
+    const { data: book } = await auth.admin
+      .from("library_books")
+      .select("available_copies")
+      .eq("id", existingIssue.book_id)
+      .eq("school_id", auth.ctx.schoolId)
+      .maybeSingle();
+    if (book) {
+      await auth.admin
+        .from("library_books")
+        .update({ available_copies: book.available_copies + 1 })
+        .eq("id", existingIssue.book_id)
+        .eq("school_id", auth.ctx.schoolId);
+    }
+  }
+
   await auth.admin.from("audit_logs").insert({
     school_id: auth.ctx.schoolId,
     actor_id: auth.ctx.userId,
@@ -1259,6 +1286,8 @@ export async function settleLibraryFineAction(params: {
   });
   revalidatePath("/admin/library/members");
   revalidatePath("/admin/library/circulation");
+  revalidatePath("/admin/library/books");
+  revalidatePath("/student/library");
   return { ok: true };
 }
 
@@ -1526,24 +1555,39 @@ export async function upsertLibraryBookAction(params: {
 }): Promise<ActionResult> {
   const auth = await requireTenantWrite("staff_or_admin");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  const accNo = params.accessionNo.trim().toUpperCase();
   const copies = Math.max(1, params.totalCopies || 1);
+
+  const { data: existingBook } = await auth.admin
+    .from("library_books")
+    .select("total_copies, available_copies")
+    .eq("school_id", auth.ctx.schoolId)
+    .eq("accession_no", accNo)
+    .maybeSingle();
+
+  const activeIssuedCount = existingBook
+    ? Math.max(0, existingBook.total_copies - existingBook.available_copies)
+    : 0;
+  const nextAvailable = Math.max(0, copies - activeIssuedCount);
+
   const { error } = await auth.admin.from("library_books").upsert(
     {
       school_id: auth.ctx.schoolId,
-      accession_no: params.accessionNo.trim().toUpperCase(),
+      accession_no: accNo,
       isbn: params.isbn.trim(),
       title: params.title.trim(),
       author: params.author.trim(),
-      category: params.category.trim() || "Academic",
+      category: params.category.trim() || "Science",
       shelf_code: params.shelfCode.trim(),
       total_copies: copies,
-      available_copies: copies,
+      available_copies: nextAvailable,
     },
     { onConflict: "school_id,accession_no" },
   );
   if (error) return { ok: false, error: getErrorMessage(error) };
   revalidatePath("/admin/library/books");
   revalidatePath("/admin/library/books/manage");
+  revalidatePath("/admin/library/circulation");
   revalidatePath("/student/library");
   return { ok: true };
 }

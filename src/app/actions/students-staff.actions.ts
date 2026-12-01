@@ -503,6 +503,130 @@ export async function listPayrollSlipsAction() {
   return { ok: true as const, data: data ?? [] };
 }
 
+export async function listStaffAttendanceAction(attendanceDate?: string) {
+  const ctx = await getTenantSession();
+  if (!ctx) return { ok: false as const, error: "Authentication required." };
+  const admin = createAdminClient();
+  const targetDate =
+    attendanceDate && /^\d{4}-\d{2}-\d{2}$/.test(attendanceDate)
+      ? attendanceDate
+      : new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
+  let membersQuery = admin
+    .from("staff_members")
+    .select("id, employee_code, full_name, category, department, designation, status, profile_id, email")
+    .eq("school_id", ctx.schoolId)
+    .is("deleted_at", null);
+
+  if (ctx.role === "staff" || ctx.role === "teacher") {
+    membersQuery = membersQuery.eq("profile_id", ctx.userId);
+  }
+
+  const [{ data: rawMembers }, { data: attRows }] = await Promise.all([
+    membersQuery.order("full_name", { ascending: true }),
+    admin
+      .from("staff_attendance")
+      .select("staff_id, status, check_in_time")
+      .eq("school_id", ctx.schoolId)
+      .eq("attendance_date", targetDate),
+  ]);
+
+  let members = rawMembers ?? [];
+  if (members.length === 0 && (ctx.role === "staff" || ctx.role === "teacher") && ctx.email) {
+    const { data: byEmail } = await admin
+      .from("staff_members")
+      .select("id, employee_code, full_name, category, department, designation, status, profile_id, email")
+      .eq("school_id", ctx.schoolId)
+      .ilike("email", ctx.email)
+      .is("deleted_at", null);
+    members = byEmail ?? [];
+  }
+
+  const attMap = new Map((attRows ?? []).map((a) => [a.staff_id, a]));
+  return {
+    ok: true as const,
+    data: {
+      role: ctx.role,
+      attendanceDate: targetDate,
+      rows: members.map((m) => {
+        const rec = attMap.get(m.id);
+        const fallbackStatus = m.status === "On Leave" ? "On Leave" : "Present";
+        const resolvedStatus =
+          rec?.status === "Present" ||
+          rec?.status === "Absent" ||
+          rec?.status === "Late" ||
+          rec?.status === "On Leave"
+            ? rec.status
+            : fallbackStatus;
+        return {
+          staffId: m.id,
+          empCode: m.employee_code,
+          fullName: m.full_name,
+          category: m.category,
+          department: m.department,
+          designation: m.designation,
+          status: resolvedStatus as "Present" | "Absent" | "Late" | "On Leave",
+          checkInTime: rec?.check_in_time ?? (resolvedStatus === "Late" ? "08:40 AM" : "08:05 AM"),
+        };
+      }),
+    },
+  };
+}
+
+export async function saveStaffAttendanceAction(params: {
+  attendanceDate: string;
+  entries: Array<{
+    staffId: string;
+    status: "Present" | "Absent" | "Late" | "On Leave";
+    checkInTime?: string;
+  }>;
+}): Promise<ActionResult<{ saved: number }>> {
+  const auth = await requireTenantWrite("staff_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  if (!params.attendanceDate || params.entries.length === 0) {
+    return { ok: false, error: "Select a valid date and at least one staff member." };
+  }
+
+  let entries = params.entries;
+  if (auth.ctx.role === "staff") {
+    const { data: myStaff } = await auth.admin
+      .from("staff_members")
+      .select("id")
+      .eq("school_id", auth.ctx.schoolId)
+      .eq("profile_id", auth.ctx.userId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (!myStaff) return { ok: false, error: "Linked staff profile not found." };
+    entries = entries.filter((e) => e.staffId === myStaff.id);
+    if (entries.length === 0) {
+      return { ok: false, error: "Staff members can only mark their own attendance." };
+    }
+  }
+
+  const nowTime = new Date().toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+  const payload = entries.map((e) => ({
+    school_id: auth.ctx!.schoolId,
+    staff_id: e.staffId,
+    attendance_date: params.attendanceDate,
+    status: e.status,
+    check_in_time: e.status === "Absent" || e.status === "On Leave" ? "—" : (e.checkInTime || nowTime),
+    marked_by: auth.ctx!.userId,
+    updated_at: new Date().toISOString(),
+  }));
+
+  const { error } = await auth.admin
+    .from("staff_attendance")
+    .upsert(payload, { onConflict: "school_id,staff_id,attendance_date" });
+  if (error) return { ok: false, error: getErrorMessage(error, "Unable to save staff attendance.") };
+
+  revalidatePath("/admin/staff/attendance");
+  return { ok: true, data: { saved: payload.length } };
+}
+
 // ---------- D5: Attendance (with Lock Window + Absent Alert) & Conflict-Checked Timetable ----------
 
 export async function markStudentAttendanceBatchAction(params: {

@@ -120,7 +120,11 @@ export default function LibraryMembersFinesPage() {
                         await loadData();
                       }}
                     >
-                      {m.issueId ? "Collect / Waive" : "No Dues"}
+                      {m.issueId
+                        ? m.overdueFineInr > 0
+                          ? `Collect / Waive ₹${m.overdueFineInr}`
+                          : "Mark Returned"
+                        : "No Dues"}
                     </Button>
                   </td>
                 </tr>

@@ -30,7 +30,12 @@ export default function LibraryBooksListPage() {
         { label: "Members & Fines", href: "/admin/library/members" },
       ]}
       columns={[
-        { id: "acc", header: "Acc No", accessor: (r) => r.accNo, href: () => "/admin/library/books/manage" },
+        {
+          id: "acc",
+          header: "Acc No",
+          accessor: (r) => r.accNo,
+          href: (r) => `/admin/library/books/manage?accNo=${encodeURIComponent(r.accNo)}`,
+        },
         { id: "title", header: "Book Title", accessor: (r) => r.title },
         { id: "author", header: "Author", accessor: (r) => r.author },
         { id: "cat", header: "Category", accessor: (r) => r.category },

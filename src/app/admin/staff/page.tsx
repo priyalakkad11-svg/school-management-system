@@ -4,14 +4,17 @@ import React from "react";
 import { DataTablePage } from "@/components/templates/DataTablePage";
 import { Button, Input, Select } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlays";
+import { getShellTenantContextAction } from "@/app/actions/auth.actions";
 import { getLiveStaffAction } from "@/app/actions/live-data.actions";
 import { upsertStaffMemberAction } from "@/app/actions/students-staff.actions";
+import { isSchoolAdminRole } from "@/lib/auth";
 import { formatInr } from "@/lib/utils";
 import type { StaffMember } from "@/types/domain";
 
 export default function AdminNonTeachingStaffPage() {
   const { showToast } = useToast();
   const [staff, setStaff] = React.useState<StaffMember[]>([]);
+  const [isAdmin, setIsAdmin] = React.useState(false);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [role, setRole] = React.useState("Accountant");
@@ -19,8 +22,10 @@ export default function AdminNonTeachingStaffPage() {
 
   React.useEffect(() => {
     let active = true;
-    void getLiveStaffAction().then((data) => {
-      if (active) setStaff(data);
+    void Promise.all([getLiveStaffAction(), getShellTenantContextAction()]).then(([data, ctx]) => {
+      if (!active) return;
+      setStaff(data);
+      setIsAdmin(isSchoolAdminRole(ctx?.role));
     });
     return () => {
       active = false;
@@ -60,10 +65,12 @@ export default function AdminNonTeachingStaffPage() {
       <DataTablePage<StaffMember>
         role="admin"
         title="Non-Teaching Staff & Operations Directory"
-        subtitle="42 Support Staff across Transport, Labs, Library, Security, and Administration"
+        subtitle={`${staff.length} active support staff member(s) across Library, Transport, Labs, and Administration`}
         rows={staff}
         searchPlaceholder="Search staff name, EMP ID, department..."
-        primaryAction={{ label: "Add Staff Member", onClick: () => setModalOpen(true) }}
+        primaryAction={
+          isAdmin ? { label: "Add Staff Member", onClick: () => setModalOpen(true) } : undefined
+        }
         secondaryActions={[
           { label: "Staff Attendance", href: "/admin/staff/attendance" },
           { label: "Payroll", href: "/admin/staff/payroll" },
@@ -94,6 +101,7 @@ export default function AdminNonTeachingStaffPage() {
             onChange={(e) => setDept(e.target.value)}
             options={[
               { label: "Administration", value: "Administration" },
+              { label: "Library & Ops", value: "Library & Ops" },
               { label: "Transport", value: "Transport" },
               { label: "Science Lab", value: "Science Lab" },
               { label: "Campus Safety", value: "Campus Safety" },
@@ -107,4 +115,3 @@ export default function AdminNonTeachingStaffPage() {
     </>
   );
 }
-

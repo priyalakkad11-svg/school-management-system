@@ -111,6 +111,9 @@ function getFallbackBackHref(
   if (pathname.startsWith("/admin/communication/") && pathname !== "/admin/communication/notices") {
     return "/admin/communication/notices";
   }
+  if (pathname.startsWith("/admin/library/") && shellRole === "admin") {
+    return pathname === "/admin/library/books" ? "/admin/staff" : "/admin/library/books";
+  }
   if (pathname.startsWith("/admin/")) return "/admin";
   if (pathname.startsWith("/teacher/")) return "/teacher";
   if (pathname.startsWith("/student/")) return "/student";
@@ -253,10 +256,14 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
     }
   };
 
-  const isPortalRoot = PORTAL_ROOTS.has(pathname);
+  const isPortalRoot =
+    PORTAL_ROOTS.has(pathname) || (navRole === "staff" && pathname === "/admin/staff");
   const fallbackBackHref = React.useMemo(
-    () => getFallbackBackHref(pathname, shellRole),
-    [pathname, shellRole],
+    () =>
+      navRole === "staff" && pathname === "/admin/library/books"
+        ? "/admin/staff"
+        : getFallbackBackHref(pathname, shellRole),
+    [navRole, pathname, shellRole],
   );
 
   const handleBack = () => {

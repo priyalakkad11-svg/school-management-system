@@ -5,14 +5,17 @@ import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Input, StatusBadge } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlays";
+import { getShellTenantContextAction } from "@/app/actions/auth.actions";
 import { getLivePayrollAction } from "@/app/actions/live-data.actions";
 import { runMonthlyPayrollAction } from "@/app/actions/students-staff.actions";
+import { isSchoolAdminRole } from "@/lib/auth";
 import { formatInr } from "@/lib/utils";
 import type { PayrollRecord } from "@/types/domain";
 
 export default function PayrollSalaryListPage() {
   const { showToast } = useToast();
   const [rows, setRows] = React.useState<PayrollRecord[]>([]);
+  const [isAdmin, setIsAdmin] = React.useState(false);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [monthLabel, setMonthLabel] = React.useState("December 2026");
   const [running, setRunning] = React.useState(false);
@@ -24,8 +27,10 @@ export default function PayrollSalaryListPage() {
 
   React.useEffect(() => {
     let active = true;
-    void getLivePayrollAction().then((data) => {
-      if (active) setRows(data);
+    void Promise.all([getLivePayrollAction(), getShellTenantContextAction()]).then(([data, ctx]) => {
+      if (!active) return;
+      setRows(data);
+      setIsAdmin(isSchoolAdminRole(ctx?.role));
     });
     return () => {
       active = false;
@@ -51,12 +56,18 @@ export default function PayrollSalaryListPage() {
     <AppShell
       role="admin"
       title="Monthly Payroll & Salary Disbursement"
-      subtitle="Salary Register with PF, TDS, Professional Tax, and Bank UTR"
+      subtitle={
+        isAdmin
+          ? "Salary Register with PF, TDS, Professional Tax, and Bank UTR"
+          : "Your monthly salary slips and downloadable payslip statement"
+      }
       actions={
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => setModalOpen(true)}>
-            Run Monthly Payroll
-          </Button>
+          {isAdmin ? (
+            <Button variant="primary" onClick={() => setModalOpen(true)}>
+              Run Monthly Payroll
+            </Button>
+          ) : null}
           <Link href="/admin/staff/salary-slip">
             <Button variant="outline">Open Printable Salary Slip</Button>
           </Link>
@@ -83,29 +94,37 @@ export default function PayrollSalaryListPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="py-3 px-4 text-sm font-semibold text-brand">
-                    <Link href="/admin/staff/salary-slip" className="hover:underline">
-                      {r.empId}
-                    </Link>
-                  </td>
-                  <td className="py-3 px-4 text-sm font-medium text-ink">{r.name}</td>
-                  <td className="py-3 px-4 text-sm text-ink-secondary">{r.month}</td>
-                  <td className="py-3 px-4 text-sm text-ink-secondary">
-                    {formatInr(r.basic + r.hra + r.allowance)}
-                  </td>
-                  <td className="py-3 px-4 text-sm text-ink-secondary">
-                    {formatInr(r.pf + r.tds + r.pt)}
-                  </td>
-                  <td className="py-3 px-4 text-sm font-bold text-ink">{formatInr(r.netPay)}</td>
-                  <td className="py-3 px-4">
-                    <StatusBadge tone={r.status === "Processed" ? "success" : "warning"}>
-                      {r.status}
-                    </StatusBadge>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-6 text-center text-sm text-ink-muted">
+                    No payroll slips recorded yet.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                rows.map((r) => (
+                  <tr key={r.id}>
+                    <td className="py-3 px-4 text-sm font-semibold text-brand">
+                      <Link href="/admin/staff/salary-slip" className="hover:underline">
+                        {r.empId}
+                      </Link>
+                    </td>
+                    <td className="py-3 px-4 text-sm font-medium text-ink">{r.name}</td>
+                    <td className="py-3 px-4 text-sm text-ink-secondary">{r.month}</td>
+                    <td className="py-3 px-4 text-sm text-ink-secondary">
+                      {formatInr(r.basic + r.hra + r.allowance)}
+                    </td>
+                    <td className="py-3 px-4 text-sm text-ink-secondary">
+                      {formatInr(r.pf + r.tds + r.pt)}
+                    </td>
+                    <td className="py-3 px-4 text-sm font-bold text-ink">{formatInr(r.netPay)}</td>
+                    <td className="py-3 px-4">
+                      <StatusBadge tone={r.status === "Processed" ? "success" : "warning"}>
+                        {r.status}
+                      </StatusBadge>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

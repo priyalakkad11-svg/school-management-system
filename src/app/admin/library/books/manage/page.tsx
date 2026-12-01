@@ -1,46 +1,68 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import React, { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FormPage } from "@/components/templates/FormPage";
 import { upsertLibraryBookAction } from "@/app/actions/academics-finance.actions";
+import { getLiveBooksAction } from "@/app/actions/live-data.actions";
+import type { LibraryBook } from "@/types/domain";
 
-export default function ManageBookPage() {
+function ManageBookInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const targetAccNo = searchParams.get("accNo")?.trim().toUpperCase() ?? "";
+  const [editingBook, setEditingBook] = React.useState<LibraryBook | null>(null);
+
+  React.useEffect(() => {
+    if (!targetAccNo) return;
+    let active = true;
+    void getLiveBooksAction().then((books) => {
+      if (!active) return;
+      const found = books.find((b) => b.accNo.toUpperCase() === targetAccNo) ?? null;
+      setEditingBook(found);
+    });
+    return () => {
+      active = false;
+    };
+  }, [targetAccNo]);
 
   return (
     <FormPage
+      key={editingBook?.id ?? "new-book"}
       role="admin"
-      title="Add / Edit Library Book"
+      title={editingBook ? `Edit Book — ${editingBook.accNo}` : "Add / Edit Library Book"}
       subtitle="Register new ISBN acquisitions, rack locations, and barcode accession tags"
       sectionTitle="Catalog Entry"
       cancelHref="/admin/library/books"
       submitLabel="Save Book to Catalog"
       initialValues={{
-        accNo: "LIB-6120",
-        title: "Introduction to Algorithms",
-        author: "Thomas H. Cormen",
-        isbn: "978-0262046305",
-        category: "Computer Sci.",
-        shelf: "CS D-04",
-        copies: "6",
+        accNo: editingBook?.accNo ?? "",
+        title: editingBook?.title ?? "",
+        author: editingBook?.author ?? "",
+        isbn: editingBook?.isbn ?? "",
+        category: editingBook?.category ?? "Science",
+        shelf: editingBook?.shelf ?? "",
+        copies: String(editingBook?.total ?? 5),
       }}
       fields={[
-        { name: "accNo", label: "Accession No", type: "text", required: true },
-        { name: "isbn", label: "ISBN-13", type: "text", required: true },
-        { name: "title", label: "Book Title", type: "text", required: true },
-        { name: "author", label: "Author", type: "text", required: true },
+        { name: "accNo", label: "Accession No", type: "text", required: true, placeholder: "e.g., LIB-1016" },
+        { name: "isbn", label: "ISBN-13", type: "text", required: true, placeholder: "e.g., 978-0143442001" },
+        { name: "title", label: "Book Title", type: "text", required: true, placeholder: "e.g., Concepts of Physics Vol. 2" },
+        { name: "author", label: "Author", type: "text", required: true, placeholder: "e.g., H.C. Verma" },
         {
           name: "category",
           label: "Category",
           type: "select",
           options: [
-            { label: "Computer Sci.", value: "Computer Sci." },
-            { label: "Physics", value: "Physics" },
+            { label: "Science", value: "Science" },
             { label: "Mathematics", value: "Mathematics" },
+            { label: "Computer Science", value: "Computer Science" },
             { label: "Literature", value: "Literature" },
+            { label: "History", value: "History" },
+            { label: "Reference", value: "Reference" },
           ],
         },
-        { name: "shelf", label: "Shelf / Rack Code", type: "text" },
+        { name: "shelf", label: "Shelf / Rack Code", type: "text", placeholder: "e.g., Rack A-05" },
         { name: "copies", label: "Total Copies", type: "number" },
       ]}
       onSubmitted={async (values) => {
@@ -49,7 +71,7 @@ export default function ManageBookPage() {
           isbn: String(values.isbn ?? ""),
           title: String(values.title ?? ""),
           author: String(values.author ?? ""),
-          category: String(values.category ?? "Academic"),
+          category: String(values.category ?? "Science"),
           shelfCode: String(values.shelf ?? ""),
           totalCopies: Number(values.copies) || 1,
         });
@@ -58,5 +80,13 @@ export default function ManageBookPage() {
         return { ok: true, message: "Library book catalog record saved." };
       }}
     />
+  );
+}
+
+export default function ManageBookPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm text-ink-muted">Loading catalog form...</div>}>
+      <ManageBookInner />
+    </Suspense>
   );
 }
