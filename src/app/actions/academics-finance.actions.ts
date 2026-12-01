@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isSchoolAdminRole } from "@/lib/auth";
+import { DEMO_SCHOOL_ID, isSchoolAdminRole } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errors";
 import { getIndianFinancialYear } from "@/lib/saas-pricing";
 import { dispatchCommunication } from "@/lib/comms-adapter";
@@ -852,13 +852,36 @@ export async function listSchoolHolidaysAction() {
   const ctx = await getTenantSession();
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
-  const { data, error } = await admin
+  const { data: existing, error } = await admin
     .from("school_holidays")
     .select("*")
     .eq("school_id", ctx.schoolId)
     .order("holiday_date", { ascending: true });
   if (error) return { ok: false as const, error: getErrorMessage(error) };
-  return { ok: true as const, data: data ?? [] };
+
+  let rows = existing ?? [];
+  if (ctx.schoolId === DEMO_SCHOOL_ID) {
+    const existingKeys = new Set(rows.map((r) => `${r.holiday_date}::${r.title.toLowerCase()}`));
+    const extraHolidays = [
+      { title: "Makar Sankranti", holiday_date: "2027-01-14", category: "Gazetted" },
+      { title: "Maha Shivaratri", holiday_date: "2027-02-26", category: "Gazetted" },
+      { title: "Holi Festival Break", holiday_date: "2027-03-24", category: "Gazetted" },
+    ].filter((h) => !existingKeys.has(`${h.holiday_date}::${h.title.toLowerCase()}`));
+
+    if (extraHolidays.length > 0) {
+      await admin
+        .from("school_holidays")
+        .insert(extraHolidays.map((h) => ({ ...h, school_id: ctx.schoolId })));
+      const { data: refreshed } = await admin
+        .from("school_holidays")
+        .select("*")
+        .eq("school_id", ctx.schoolId)
+        .order("holiday_date", { ascending: true });
+      if (refreshed) rows = refreshed;
+    }
+  }
+
+  return { ok: true as const, data: rows };
 }
 
 export async function addSchoolHolidayAction(params: {
@@ -876,6 +899,8 @@ export async function addSchoolHolidayAction(params: {
   });
   if (error) return { ok: false, error: getErrorMessage(error) };
   revalidatePath("/admin/communication/holidays");
+  revalidatePath("/student/holidays");
+  revalidatePath("/student/notices");
   return { ok: true };
 }
 

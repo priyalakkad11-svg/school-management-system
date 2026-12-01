@@ -78,6 +78,7 @@ export const STUDENT_NAV: NavItemConfig[] = [
   { label: "Fees", href: "/student/fees", iconName: "creditCard" },
   { label: "Library", href: "/student/library", iconName: "book" },
   { label: "Notices & Events", href: "/student/notices", iconName: "bell" },
+  { label: "Holidays", href: "/student/holidays", iconName: "calendar" },
   { label: "Messages", href: "/student/messages", iconName: "mail" },
 ];
 
