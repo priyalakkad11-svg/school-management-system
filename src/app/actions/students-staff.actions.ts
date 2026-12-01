@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { DEMO_SCHOOL_ID } from "@/lib/auth";
+import { DEMO_SCHOOL_ID, isSchoolAdminRole } from "@/lib/auth";
 import { checkAndConsumeRateLimit } from "@/lib/rate-limit";
 import { dispatchCommunication } from "@/lib/comms-adapter";
 import { getErrorMessage } from "@/lib/errors";
@@ -507,6 +507,7 @@ export async function listStaffAttendanceAction(attendanceDate?: string) {
   const ctx = await getTenantSession();
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
+  const isAdmin = isSchoolAdminRole(ctx.role) || ctx.role === "super_admin";
   const targetDate =
     attendanceDate && /^\d{4}-\d{2}-\d{2}$/.test(attendanceDate)
       ? attendanceDate
@@ -518,12 +519,14 @@ export async function listStaffAttendanceAction(attendanceDate?: string) {
     .eq("school_id", ctx.schoolId)
     .is("deleted_at", null);
 
-  if (ctx.role === "staff" || ctx.role === "teacher") {
+  if (ctx.role === "teacher") {
     membersQuery = membersQuery.eq("profile_id", ctx.userId);
+  } else if (ctx.role === "staff") {
+    membersQuery = membersQuery.eq("category", "Staff");
   }
 
-  const [{ data: rawMembers }, { data: attRows }] = await Promise.all([
-    membersQuery.order("full_name", { ascending: true }),
+  const [membersRes, attRes] = await Promise.all([
+    membersQuery.order("employee_code", { ascending: true }),
     admin
       .from("staff_attendance")
       .select("staff_id, status, check_in_time")
@@ -531,7 +534,11 @@ export async function listStaffAttendanceAction(attendanceDate?: string) {
       .eq("attendance_date", targetDate),
   ]);
 
-  let members = rawMembers ?? [];
+  if (membersRes.error) {
+    return { ok: false as const, error: getErrorMessage(membersRes.error, "Unable to load staff register.") };
+  }
+
+  let members = membersRes.data ?? [];
   if (members.length === 0 && (ctx.role === "staff" || ctx.role === "teacher") && ctx.email) {
     const { data: byEmail } = await admin
       .from("staff_members")
@@ -542,7 +549,7 @@ export async function listStaffAttendanceAction(attendanceDate?: string) {
     members = byEmail ?? [];
   }
 
-  const attMap = new Map((attRows ?? []).map((a) => [a.staff_id, a]));
+  const attMap = new Map((attRes.data ?? []).map((a) => [a.staff_id, a]));
   return {
     ok: true as const,
     data: {
@@ -558,6 +565,9 @@ export async function listStaffAttendanceAction(attendanceDate?: string) {
           rec?.status === "On Leave"
             ? rec.status
             : fallbackStatus;
+        const isSelf =
+          m.profile_id === ctx.userId ||
+          (Boolean(ctx.email) && m.email.toLowerCase() === ctx.email.toLowerCase());
         return {
           staffId: m.id,
           empCode: m.employee_code,
@@ -567,6 +577,8 @@ export async function listStaffAttendanceAction(attendanceDate?: string) {
           designation: m.designation,
           status: resolvedStatus as "Present" | "Absent" | "Late" | "On Leave",
           checkInTime: rec?.check_in_time ?? (resolvedStatus === "Late" ? "08:40 AM" : "08:05 AM"),
+          isSelf,
+          canToggle: isAdmin || isSelf,
         };
       }),
     },

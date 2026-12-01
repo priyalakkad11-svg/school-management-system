@@ -20,6 +20,8 @@ interface StaffAttendanceRow {
   designation: string;
   status: StaffAttStatus;
   checkInTime: string;
+  isSelf?: boolean;
+  canToggle?: boolean;
 }
 
 const STATUS_CYCLE: StaffAttStatus[] = ["Present", "Late", "On Leave", "Absent"];
@@ -30,20 +32,45 @@ export default function StaffAttendancePage() {
     new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10),
   );
   const [rows, setRows] = React.useState<StaffAttendanceRow[]>([]);
+  const [loadedDate, setLoadedDate] = React.useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
+  const loading = loadedDate !== date && !errorMsg;
+  const hasEditableRows = rows.some((r) => r.canToggle !== false);
+
   const loadRegister = React.useCallback(async (targetDate: string) => {
-    const res = await listStaffAttendanceAction(targetDate);
-    if (!res.ok || !res.data) return;
-    setRows(res.data.rows);
+    try {
+      const res = await listStaffAttendanceAction(targetDate);
+      if (!res.ok || !res.data) {
+        setErrorMsg(res.error ?? "Unable to load staff attendance register.");
+        return;
+      }
+      setErrorMsg(null);
+      setRows(res.data.rows);
+      setLoadedDate(targetDate);
+    } catch {
+      setErrorMsg("Unable to load staff attendance register.");
+    }
   }, []);
 
   React.useEffect(() => {
     let active = true;
-    void listStaffAttendanceAction(date).then((res) => {
-      if (!active || !res.ok || !res.data) return;
-      setRows(res.data.rows);
-    });
+    void listStaffAttendanceAction(date)
+      .then((res) => {
+        if (!active) return;
+        if (!res.ok || !res.data) {
+          setErrorMsg(res.error ?? "Unable to load staff attendance register.");
+          return;
+        }
+        setErrorMsg(null);
+        setRows(res.data.rows);
+        setLoadedDate(date);
+      })
+      .catch(() => {
+        if (!active) return;
+        setErrorMsg("Unable to load staff attendance register.");
+      });
     return () => {
       active = false;
     };
@@ -52,7 +79,7 @@ export default function StaffAttendancePage() {
   const cycleStatus = (staffId: string) => {
     setRows((prev) =>
       prev.map((row) => {
-        if (row.staffId !== staffId) return row;
+        if (row.staffId !== staffId || row.canToggle === false) return row;
         const nextStatus =
           STATUS_CYCLE[(STATUS_CYCLE.indexOf(row.status) + 1) % STATUS_CYCLE.length];
         return { ...row, status: nextStatus };
@@ -61,11 +88,12 @@ export default function StaffAttendancePage() {
   };
 
   const handleSave = async () => {
-    if (rows.length === 0) return;
+    const editable = rows.filter((r) => r.canToggle !== false);
+    if (editable.length === 0) return;
     setSaving(true);
     const res = await saveStaffAttendanceAction({
       attendanceDate: date,
-      entries: rows.map((r) => ({
+      entries: editable.map((r) => ({
         staffId: r.staffId,
         status: r.status,
       })),
@@ -87,7 +115,7 @@ export default function StaffAttendancePage() {
       actions={
         <Button
           variant="primary"
-          disabled={saving || rows.length === 0}
+          disabled={saving || !hasEditableRows}
           onClick={() => void handleSave()}
         >
           {saving ? "Saving..." : "Save Register"}
@@ -100,7 +128,10 @@ export default function StaffAttendancePage() {
             label="Attendance Date"
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setErrorMsg(null);
+              setDate(e.target.value);
+            }}
           />
         </div>
       </div>
@@ -126,7 +157,19 @@ export default function StaffAttendancePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {rows.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-sm text-ink-muted">
+                    Loading staff check-in register...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-sm text-danger">
+                    {errorMsg}
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-6 text-center text-sm text-ink-muted">
                     No staff attendance records available.
@@ -137,7 +180,10 @@ export default function StaffAttendancePage() {
                   <tr key={r.staffId} className="hover:bg-subtle/60">
                     <td className="py-3 px-4 text-sm font-semibold text-brand">{r.empCode}</td>
                     <td className="py-3 px-4">
-                      <div className="text-sm font-semibold text-ink">{r.fullName}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-ink">{r.fullName}</span>
+                        {r.isSelf ? <StatusBadge tone="primary">You</StatusBadge> : null}
+                      </div>
                       <div className="text-xs text-ink-muted">{r.designation}</div>
                     </td>
                     <td className="py-3 px-4 text-sm text-ink-secondary">{r.department}</td>
@@ -158,9 +204,13 @@ export default function StaffAttendancePage() {
                       </StatusBadge>
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <Button size="sm" variant="outline" onClick={() => cycleStatus(r.staffId)}>
-                        Cycle Status
-                      </Button>
+                      {r.canToggle !== false ? (
+                        <Button size="sm" variant="outline" onClick={() => cycleStatus(r.staffId)}>
+                          Cycle Status
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-ink-muted">View only</span>
+                      )}
                     </td>
                   </tr>
                 ))

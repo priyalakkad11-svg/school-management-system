@@ -26,6 +26,118 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  const demoStaffRoster = [
+    {
+      employee_code: "STF-012",
+      full_name: "Ramesh Iyer",
+      category: "Staff",
+      sub_role: "accountant",
+      department: "Accounts & Finance",
+      designation: "Senior School Accountant",
+      qualification: "M.Com, CA Inter",
+      experience_years: 9,
+      phone: "+91 98230 44554",
+      email: "ramesh.iyer@greenwood.edu",
+      base_salary_inr: 45000,
+      allowances_inr: 9000,
+      deductions_inr: 4500,
+      status: "Active",
+    },
+    {
+      employee_code: "STF-013",
+      full_name: "Vikram Rathore",
+      category: "Staff",
+      sub_role: "transport",
+      department: "Transport & Fleet",
+      designation: "Transport Fleet Supervisor",
+      qualification: "Diploma in Logistics",
+      experience_years: 7,
+      phone: "+91 98230 44555",
+      email: "vikram.rathore@greenwood.edu",
+      base_salary_inr: 32000,
+      allowances_inr: 5000,
+      deductions_inr: 2800,
+      status: "Active",
+    },
+    {
+      employee_code: "STF-014",
+      full_name: "Sunita Deshmukh",
+      category: "Staff",
+      sub_role: "hostel",
+      department: "Hostel & Boarding",
+      designation: "Girls Hostel Warden",
+      qualification: "M.A. Sociology",
+      experience_years: 8,
+      phone: "+91 98230 44556",
+      email: "sunita.deshmukh@greenwood.edu",
+      base_salary_inr: 36000,
+      allowances_inr: 6000,
+      deductions_inr: 3200,
+      status: "On Leave",
+    },
+    {
+      employee_code: "STF-015",
+      full_name: "Neha Kapoor",
+      category: "Staff",
+      sub_role: "receptionist",
+      department: "Front Office",
+      designation: "Front Desk & Admissions Coordinator",
+      qualification: "B.B.A.",
+      experience_years: 5,
+      phone: "+91 98230 44557",
+      email: "neha.kapoor@greenwood.edu",
+      base_salary_inr: 28000,
+      allowances_inr: 4000,
+      deductions_inr: 2200,
+      status: "Active",
+    },
+    {
+      employee_code: "STF-016",
+      full_name: "Deepak Verma",
+      category: "Staff",
+      sub_role: null,
+      department: "Science Labs",
+      designation: "Senior Lab Assistant",
+      qualification: "B.Sc. Chemistry",
+      experience_years: 6,
+      phone: "+91 98230 44558",
+      email: "deepak.verma@greenwood.edu",
+      base_salary_inr: 26000,
+      allowances_inr: 4000,
+      deductions_inr: 2000,
+      status: "Active",
+    },
+    {
+      employee_code: "STF-017",
+      full_name: "Rajendra Tiwari",
+      category: "Staff",
+      sub_role: null,
+      department: "Campus Security",
+      designation: "Chief Security Supervisor",
+      qualification: "Ex-Serviceman Cert.",
+      experience_years: 11,
+      phone: "+91 98230 44559",
+      email: "rajendra.tiwari@greenwood.edu",
+      base_salary_inr: 24000,
+      allowances_inr: 3500,
+      deductions_inr: 1800,
+      status: "Active",
+    },
+  ];
+
+  const { data: existingStaffRows } = await admin
+    .from("staff_members")
+    .select("employee_code")
+    .eq("school_id", DEMO_SCHOOL_ID)
+    .is("deleted_at", null);
+  const existingStaffCodes = new Set((existingStaffRows ?? []).map((s) => s.employee_code));
+  const missingStaff = demoStaffRoster.filter((s) => !existingStaffCodes.has(s.employee_code));
+  if (missingStaff.length > 0) {
+    await admin.from("staff_members").insert(
+      missingStaff.map((s) => ({ school_id: DEMO_SCHOOL_ID, ...s })),
+    );
+  }
+
   const [
     studentsRes,
     staffRes,
