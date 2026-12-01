@@ -27,7 +27,6 @@ import {
   Users,
 } from "lucide-react";
 import { AuthService } from "@/services/auth.service";
-import { getShellTenantContextAction } from "@/app/actions/auth.actions";
 import { endSupportSessionAction } from "@/app/actions/platform.actions";
 import {
   ACTIVE_CHILD_CHANGE_EVENT,
@@ -36,7 +35,7 @@ import {
 } from "@/lib/active-child";
 import { DEMO_USERS } from "@/lib/auth";
 import { getNavForRole, type NavItemConfig } from "@/lib/navigation";
-import { Avatar, Button } from "@/components/ui/primitives";
+import { Avatar, Button, Skeleton } from "@/components/ui/primitives";
 import { Drawer } from "@/components/ui/overlays";
 import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/routes";
@@ -73,6 +72,27 @@ const PORTAL_BRANDING: Record<
 };
 
 const PORTAL_ROOTS = new Set(["/platform", "/admin", "/teacher", "/student", "/parent"]);
+
+const SUPER_ADMIN_FALLBACK = {
+  id: "PLATFORM-01",
+  name: "Priya Lakkad",
+  email: "superadmin@educore.in",
+  role: "super_admin" as const,
+  initials: "PL",
+  subtitle: "Platform Owner",
+};
+
+function subscribeActiveChild(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(ACTIVE_CHILD_CHANGE_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(ACTIVE_CHILD_CHANGE_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
+const getEmptyActiveChild = () => "";
 
 function getFallbackBackHref(
   pathname: string,
@@ -135,30 +155,27 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [tenantCtx, setTenantCtx] = React.useState<Awaited<
-    ReturnType<typeof getShellTenantContextAction>
-  >>(null);
-  const [activeChildId, setActiveChildId] = React.useState("");
   const [endingSupport, setEndingSupport] = React.useState(false);
 
+  const authSnap = React.useSyncExternalStore(
+    AuthService.subscribe,
+    AuthService.getAuthSnapshot,
+    AuthService.getServerAuthSnapshot,
+  );
+  const tenantSnap = React.useSyncExternalStore(
+    AuthService.subscribeTenantContext,
+    AuthService.getTenantContextSnapshot,
+    AuthService.getServerTenantContextSnapshot,
+  );
+  const activeChildId = React.useSyncExternalStore(
+    subscribeActiveChild,
+    getStoredActiveChildId,
+    getEmptyActiveChild,
+  );
+  const tenantCtx = tenantSnap.ctx;
+
   React.useEffect(() => {
-    let active = true;
-    void getShellTenantContextAction().then((ctx) => {
-      if (!active || !ctx) return;
-      setActiveChildId(getStoredActiveChildId());
-      setTenantCtx(ctx);
-    });
-    const syncChild = (ev: Event) => {
-      const detail = (ev as CustomEvent<string>).detail;
-      setActiveChildId(detail || getStoredActiveChildId());
-    };
-    window.addEventListener(ACTIVE_CHILD_CHANGE_EVENT, syncChild);
-    window.addEventListener("storage", syncChild);
-    return () => {
-      active = false;
-      window.removeEventListener(ACTIVE_CHILD_CHANGE_EVENT, syncChild);
-      window.removeEventListener("storage", syncChild);
-    };
+    void AuthService.refreshTenantContext();
   }, [pathname]);
 
   const parentWards = tenantCtx?.parentWards ?? [];
@@ -173,45 +190,37 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
       ? role
       : "admin";
 
-  const user = React.useSyncExternalStore(
-    AuthService.subscribe,
-    AuthService.getCurrentClientUser,
-    () =>
-      fallbackShellRole === "super_admin"
-        ? {
-            id: "PLATFORM-01",
-            name: "Priya Lakkad",
-            email: "superadmin@educore.in",
-            role: "super_admin" as const,
-            initials: "PL",
-            subtitle: "Platform Owner",
-          }
-        : DEMO_USERS[fallbackShellRole],
-  );
+  const user =
+    authSnap.user ??
+    (fallbackShellRole === "super_admin" ? SUPER_ADMIN_FALLBACK : DEMO_USERS[fallbackShellRole]);
+
+  const effectiveRole = tenantCtx?.role ?? (authSnap.resolved ? authSnap.user?.role : undefined);
+  const effectiveSubRole = tenantCtx?.subRole ?? authSnap.user?.subRole;
+  const isResolvingSharedShell =
+    (role === "admin" || role === "common") && !tenantSnap.resolved && !authSnap.resolved;
 
   const shellRole: "admin" | "teacher" | "student" | "parent" | "super_admin" =
     role === "common"
-      ? user.role === "super_admin"
+      ? effectiveRole === "super_admin"
         ? "super_admin"
-        : user.role === "teacher" || user.role === "student" || user.role === "parent"
-          ? user.role
+        : effectiveRole === "teacher" || effectiveRole === "student" || effectiveRole === "parent"
+          ? effectiveRole
           : "admin"
       : fallbackShellRole;
 
   const navRole: PortalRole | "staff" | "super_admin" =
-    tenantCtx?.role === "staff"
+    effectiveRole === "staff" && (role === "admin" || role === "common")
       ? "staff"
       : role === "common"
-        ? user.role === "super_admin" ||
-          user.role === "teacher" ||
-          user.role === "student" ||
-          user.role === "parent" ||
-          user.role === "staff"
-          ? user.role
+        ? effectiveRole === "super_admin" ||
+          effectiveRole === "teacher" ||
+          effectiveRole === "student" ||
+          effectiveRole === "parent"
+          ? effectiveRole
           : "admin"
-        : role;
+        : fallbackShellRole;
 
-  const rawNavItems = getNavForRole(navRole, tenantCtx?.subRole);
+  const rawNavItems = isResolvingSharedShell ? [] : getNavForRole(navRole, effectiveSubRole);
   const enabledModules = tenantCtx?.school?.enabledModules;
   const navItems =
     enabledModules && (navRole === "admin" || navRole === "staff")
@@ -219,10 +228,11 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
       : rawNavItems;
 
   const baseBranding = PORTAL_BRANDING[navRole === "staff" ? "staff" : shellRole];
-  const branding =
-    shellRole !== "super_admin" &&
-    tenantCtx?.school?.schoolCode &&
-    tenantCtx.school.schoolCode !== "GIA01"
+  const branding = isResolvingSharedShell
+    ? { code: "EC", title: "EduCore Portal", badgeTone: "bg-brand text-ink-on-dark" }
+    : shellRole !== "super_admin" &&
+        tenantCtx?.school?.schoolCode &&
+        tenantCtx.school.schoolCode !== "GIA01"
       ? {
           ...baseBranding,
           code: tenantCtx.school.schoolCode.slice(0, 3),
@@ -232,10 +242,11 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
 
   const mobileBottomItems = navItems.slice(0, 4);
 
+  const navPathname = pathname === "/admin/staff/salary-slip" ? "/admin/staff/payroll" : pathname;
   const activeNavHref = navItems.reduce<string>((best, item) => {
     const isMatch = PORTAL_ROOTS.has(item.href)
-      ? pathname === item.href
-      : pathname === item.href || pathname.startsWith(`${item.href}/`);
+      ? navPathname === item.href
+      : navPathname === item.href || navPathname.startsWith(`${item.href}/`);
     if (!isMatch) return best;
     return item.href.length > best.length ? item.href : best;
   }, "");
@@ -246,6 +257,7 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
     setEndingSupport(true);
     try {
       await endSupportSessionAction();
+      await AuthService.refreshTenantContext();
       router.push("/platform");
       router.refresh();
     } finally {
@@ -285,26 +297,30 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
 
   const renderNavLinks = (onNavigate?: () => void) => (
     <nav aria-label="Portal sidebar" className="flex flex-col gap-1 flex-1">
-      {navItems.map((item) => {
-        const active = isNavActive(item.href);
-        const Icon = ICONS[item.iconName];
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className={cn(
-              "min-h-11 px-3 py-2 rounded-md text-sm font-medium flex items-center gap-3 transition-colors",
-              active
-                ? "bg-brand text-ink-on-dark font-semibold"
-                : "text-ink-on-dark-muted hover:bg-sidebar-hover hover:text-ink-on-dark",
-            )}
-          >
-            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{item.label}</span>
-          </Link>
-        );
-      })}
+      {isResolvingSharedShell
+        ? Array.from({ length: 6 }, (_, idx) => (
+            <Skeleton key={idx} className="h-11 w-full bg-sidebar-hover/60" />
+          ))
+        : navItems.map((item) => {
+            const active = isNavActive(item.href);
+            const Icon = ICONS[item.iconName];
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                className={cn(
+                  "min-h-11 px-3 py-2 rounded-md text-sm font-medium flex items-center gap-3 transition-colors",
+                  active
+                    ? "bg-brand text-ink-on-dark font-semibold"
+                    : "text-ink-on-dark-muted hover:bg-sidebar-hover hover:text-ink-on-dark",
+                )}
+              >
+                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
     </nav>
   );
 

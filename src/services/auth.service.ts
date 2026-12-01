@@ -1,6 +1,7 @@
 import { DEMO_USERS, ROLE_HOME } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/client";
 import {
+  getShellTenantContextAction,
   signInAction,
   signOutAction,
   sendRecoveryOtpAction,
@@ -9,65 +10,187 @@ import {
   setupPasswordAction,
   updateAccountAction,
 } from "@/app/actions/auth.actions";
-import type { SessionUser, UserRole } from "@/types/domain";
+import type { SessionUser, StaffSubRole, UserRole } from "@/types/domain";
 
-let cachedUser: SessionUser | null = null;
+export type ShellTenantContext = Awaited<ReturnType<typeof getShellTenantContextAction>>;
+
+export interface ClientAuthSnapshot {
+  user: SessionUser | null;
+  resolved: boolean;
+}
+
+export interface TenantContextSnapshot {
+  ctx: ShellTenantContext;
+  resolved: boolean;
+}
+
+const SERVER_AUTH_SNAPSHOT: ClientAuthSnapshot = { user: null, resolved: false };
+const SERVER_TENANT_SNAPSHOT: TenantContextSnapshot = { ctx: null, resolved: false };
+
+let cachedAuthUserId: string | null = null;
+let cachedAuthSnapshot: ClientAuthSnapshot = { user: null, resolved: false };
+let cachedTenantSnapshot: TenantContextSnapshot = { ctx: null, resolved: false };
 let listenerInitialized = false;
+let inFlightHydration: Promise<SessionUser | null> | null = null;
+let inFlightTenant: Promise<ShellTenantContext> | null = null;
+
 const listeners = new Set<() => void>();
+const tenantListeners = new Set<() => void>();
 
 function notifyListeners() {
   listeners.forEach((fn) => fn());
 }
 
-async function hydrateCurrentUser() {
-  if (typeof window === "undefined") return;
-  try {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      cachedUser = null;
-      notifyListeners();
-      return;
-    }
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id, user_code, full_name, email, role, subtitle, initials")
-      .eq("id", user.id)
-      .is("deleted_at", null)
-      .maybeSingle();
+function notifyTenantListeners() {
+  tenantListeners.forEach((fn) => fn());
+}
 
-    if (profile) {
-      cachedUser = {
-        id: profile.user_code ?? profile.id,
-        name: profile.full_name,
-        email: profile.email,
-        role: profile.role as UserRole,
-        initials: profile.initials,
-        subtitle: profile.subtitle || profile.role,
-      };
-      notifyListeners();
+function setAuthSnapshot(user: SessionUser | null, resolved: boolean) {
+  cachedAuthSnapshot = { user, resolved };
+  notifyListeners();
+}
+
+function setTenantSnapshot(ctx: ShellTenantContext, resolved: boolean) {
+  cachedTenantSnapshot = { ctx, resolved };
+  notifyTenantListeners();
+}
+
+function refreshTenantContextInternal(): Promise<ShellTenantContext> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  if (inFlightTenant) return inFlightTenant;
+  inFlightTenant = getShellTenantContextAction()
+    .then((ctx) => {
+      setTenantSnapshot(ctx, true);
+      return ctx;
+    })
+    .catch(() => {
+      // Keep last known tenant context on transient failures, but mark resolved so nav does not hang
+      setTenantSnapshot(cachedTenantSnapshot.ctx, true);
+      return cachedTenantSnapshot.ctx;
+    })
+    .finally(() => {
+      inFlightTenant = null;
+    });
+  return inFlightTenant;
+}
+
+async function hydrateCurrentUser(): Promise<SessionUser | null> {
+  if (typeof window === "undefined") return null;
+  if (inFlightHydration) return inFlightHydration;
+
+  inFlightHydration = (async () => {
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        cachedAuthUserId = null;
+        setAuthSnapshot(null, true);
+        setTenantSnapshot(null, true);
+        return null;
+      }
+
+      const authChanged = cachedAuthUserId !== null && cachedAuthUserId !== user.id;
+      cachedAuthUserId = user.id;
+      if (authChanged) {
+        setTenantSnapshot(null, false);
+      }
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("id, user_code, full_name, email, role, subtitle, initials, school_id, sub_role")
+        .eq("id", user.id)
+        .is("deleted_at", null)
+        .maybeSingle();
+
+      if (profile) {
+        const nextUser: SessionUser = {
+          id: profile.user_code ?? profile.id,
+          name: profile.full_name,
+          email: profile.email,
+          role: profile.role as UserRole,
+          initials: profile.initials,
+          subtitle: profile.subtitle || profile.role,
+          schoolId: profile.school_id,
+          subRole: (profile.sub_role as StaffSubRole | null) ?? null,
+        };
+        setAuthSnapshot(nextUser, true);
+        if (authChanged) {
+          void refreshTenantContextInternal();
+        }
+        return nextUser;
+      }
+
+      setAuthSnapshot(cachedAuthSnapshot.user, true);
+      return cachedAuthSnapshot.user;
+    } catch {
+      setAuthSnapshot(cachedAuthSnapshot.user, true);
+      return cachedAuthSnapshot.user;
+    } finally {
+      inFlightHydration = null;
     }
-  } catch {
-    // Keep last known snapshot on transient network failures
-  }
+  })();
+
+  return inFlightHydration;
+}
+
+function ensureClientListeners() {
+  if (typeof window === "undefined" || listenerInitialized) return;
+  listenerInitialized = true;
+  const supabase = createClient();
+  supabase.auth.onAuthStateChange((_event, session) => {
+    const nextUid = session?.user?.id ?? null;
+    if (nextUid !== cachedAuthUserId) {
+      cachedAuthUserId = nextUid;
+      setTenantSnapshot(null, nextUid === null);
+    }
+    void hydrateCurrentUser();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      void hydrateCurrentUser();
+    }
+  });
+  void hydrateCurrentUser();
 }
 
 export const AuthService = {
   subscribe(listener: () => void): () => void {
     listeners.add(listener);
-    if (typeof window !== "undefined" && !listenerInitialized) {
-      listenerInitialized = true;
-      const supabase = createClient();
-      supabase.auth.onAuthStateChange(() => {
-        void hydrateCurrentUser();
-      });
-      void hydrateCurrentUser();
-    }
+    ensureClientListeners();
     return () => {
       listeners.delete(listener);
     };
+  },
+
+  subscribeTenantContext(listener: () => void): () => void {
+    tenantListeners.add(listener);
+    ensureClientListeners();
+    return () => {
+      tenantListeners.delete(listener);
+    };
+  },
+
+  getAuthSnapshot(): ClientAuthSnapshot {
+    return cachedAuthSnapshot;
+  },
+
+  getServerAuthSnapshot(): ClientAuthSnapshot {
+    return SERVER_AUTH_SNAPSHOT;
+  },
+
+  getTenantContextSnapshot(): TenantContextSnapshot {
+    return cachedTenantSnapshot;
+  },
+
+  getServerTenantContextSnapshot(): TenantContextSnapshot {
+    return SERVER_TENANT_SNAPSHOT;
+  },
+
+  refreshTenantContext(): Promise<ShellTenantContext> {
+    return refreshTenantContextInternal();
   },
 
   async signInWithCredentials(params: {
@@ -87,8 +210,10 @@ export const AuthService = {
     if (!res.ok || !res.data) {
       return { ok: false, error: res.error ?? "Sign in failed." };
     }
-    cachedUser = res.data.user;
-    notifyListeners();
+    cachedAuthUserId = null;
+    setAuthSnapshot(res.data.user, true);
+    setTenantSnapshot(null, false);
+    void refreshTenantContextInternal();
     return {
       ok: true,
       user: res.data.user,
@@ -104,8 +229,9 @@ export const AuthService = {
   },
 
   async signOut(): Promise<void> {
-    cachedUser = null;
-    notifyListeners();
+    cachedAuthUserId = null;
+    setAuthSnapshot(null, true);
+    setTenantSnapshot(null, true);
     if (typeof window !== "undefined") {
       const supabase = createClient();
       await supabase.auth.signOut({ scope: "local" });
@@ -114,12 +240,11 @@ export const AuthService = {
   },
 
   getCurrentClientUser(): SessionUser {
-    return cachedUser ?? DEMO_USERS.admin;
+    return cachedAuthSnapshot.user ?? DEMO_USERS.admin;
   },
 
   async refreshClientUser(): Promise<SessionUser | null> {
-    await hydrateCurrentUser();
-    return cachedUser;
+    return hydrateCurrentUser();
   },
 
   sendRecoveryOtp: sendRecoveryOtpAction,
