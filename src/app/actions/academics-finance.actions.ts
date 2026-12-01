@@ -7,6 +7,7 @@ import { isSchoolAdminRole } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/errors";
 import { getIndianFinancialYear } from "@/lib/saas-pricing";
 import { dispatchCommunication } from "@/lib/comms-adapter";
+import { ensureRealisticDemoLibraryCatalog } from "@/lib/library-seed";
 import { resolveScopedWardIds } from "@/lib/parent-scope";
 import { getTenantSession, requireTenantWrite } from "@/lib/tenant-context";
 import type { ActionResult } from "@/app/actions/auth.actions";
@@ -592,10 +593,29 @@ export async function listP1OperationsDataAction() {
   const ctx = await getTenantSession();
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
+  await ensureRealisticDemoLibraryCatalog(admin, ctx.schoolId);
+  const wardIds = await resolveScopedWardIds(admin, ctx);
+
+  const issuesQuery =
+    wardIds === null
+      ? admin
+          .from("library_issues")
+          .select("*, library_books(title, accession_no, author)")
+          .eq("school_id", ctx.schoolId)
+          .order("issued_on", { ascending: false })
+      : wardIds.length === 0
+        ? Promise.resolve({ data: [] })
+        : admin
+            .from("library_issues")
+            .select("*, library_books(title, accession_no, author)")
+            .eq("school_id", ctx.schoolId)
+            .in("member_id", wardIds)
+            .order("issued_on", { ascending: false });
+
   const [booksRes, issuesRes, vehiclesRes, routesRes, roomsRes, allocsRes, invRes, certsRes, auditRes] =
     await Promise.all([
       admin.from("library_books").select("*").eq("school_id", ctx.schoolId).order("title"),
-      admin.from("library_issues").select("*, library_books(title, accession_no, author)").eq("school_id", ctx.schoolId).order("issued_on", { ascending: false }),
+      issuesQuery,
       admin.from("transport_vehicles").select("*").eq("school_id", ctx.schoolId),
       admin.from("transport_routes").select("*, transport_vehicles(vehicle_no, driver_name)").eq("school_id", ctx.schoolId),
       admin.from("hostel_rooms").select("*").eq("school_id", ctx.schoolId).order("room_no"),
@@ -677,7 +697,98 @@ export async function issueOrReturnLibraryBookAction(params: {
 
   revalidatePath("/admin/library/books");
   revalidatePath("/admin/library/circulation");
+  revalidatePath("/student/library");
   return { ok: true };
+}
+
+export async function studentBorrowLibraryBookAction(
+  bookId: string,
+): Promise<ActionResult<{ dueOn: string }>> {
+  const auth = await requireTenantWrite("any_auth");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  if (!bookId) return { ok: false, error: "Book ID is required." };
+
+  const wardIds = await resolveScopedWardIds(auth.admin, auth.ctx);
+  let studentId = wardIds && wardIds.length > 0 ? wardIds[0] : "";
+  let studentName = auth.ctx.userName;
+
+  if (studentId) {
+    const { data: stu } = await auth.admin
+      .from("students")
+      .select("id, full_name")
+      .eq("id", studentId)
+      .eq("school_id", auth.ctx.schoolId)
+      .maybeSingle();
+    if (stu) {
+      studentId = stu.id;
+      studentName = stu.full_name;
+    }
+  } else {
+    const { data: fallbackStu } = await auth.admin
+      .from("students")
+      .select("id, full_name")
+      .eq("school_id", auth.ctx.schoolId)
+      .is("deleted_at", null)
+      .limit(1)
+      .maybeSingle();
+    if (fallbackStu) {
+      studentId = fallbackStu.id;
+      studentName = fallbackStu.full_name;
+    }
+  }
+  if (!studentId) return { ok: false, error: "Student profile not found." };
+
+  const { data: book } = await auth.admin
+    .from("library_books")
+    .select("id, title, available_copies")
+    .eq("id", bookId)
+    .eq("school_id", auth.ctx.schoolId)
+    .maybeSingle();
+  if (!book) return { ok: false, error: "Book not found in library catalog." };
+  if (book.available_copies <= 0) {
+    return { ok: false, error: "No available copies left right now." };
+  }
+
+  const { data: existingIssue } = await auth.admin
+    .from("library_issues")
+    .select("id")
+    .eq("school_id", auth.ctx.schoolId)
+    .eq("member_id", studentId)
+    .eq("book_id", book.id)
+    .in("status", ["Issued", "Overdue"])
+    .limit(1)
+    .maybeSingle();
+  if (existingIssue) {
+    return { ok: false, error: `You already have "${book.title}" issued.` };
+  }
+
+  const now = new Date();
+  const issuedOn = now.toISOString().slice(0, 10);
+  const dueOn = new Date(now.getTime() + 14 * 86_400_000).toISOString().slice(0, 10);
+
+  const { error: insErr } = await auth.admin.from("library_issues").insert({
+    school_id: auth.ctx.schoolId,
+    book_id: book.id,
+    member_type: "Student",
+    member_id: studentId,
+    member_name: studentName,
+    issued_on: issuedOn,
+    due_on: dueOn,
+    status: "Issued",
+  });
+  if (insErr) return { ok: false, error: getErrorMessage(insErr, "Unable to borrow book.") };
+
+  const { error: updErr } = await auth.admin
+    .from("library_books")
+    .update({ available_copies: Math.max(0, book.available_copies - 1) })
+    .eq("id", book.id)
+    .eq("school_id", auth.ctx.schoolId);
+  if (updErr) return { ok: false, error: getErrorMessage(updErr) };
+
+  revalidatePath("/student/library");
+  revalidatePath("/admin/library/books");
+  revalidatePath("/admin/library/circulation");
+  return { ok: true, data: { dueOn } };
 }
 
 export async function issueSchoolCertificateAction(params: {

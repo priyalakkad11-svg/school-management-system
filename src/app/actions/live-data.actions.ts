@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEMO_SCHOOL_ID } from "@/lib/auth";
+import { ensureRealisticDemoLibraryCatalog } from "@/lib/library-seed";
 import { resolveScopedWardIds } from "@/lib/parent-scope";
 import { getTenantSession } from "@/lib/tenant-context";
 import type {
@@ -356,6 +357,7 @@ export async function getLiveBooksAction(): Promise<LibraryBook[]> {
   const schoolId = await resolveScopeSchoolId();
   if (!schoolId) return [];
   const admin = createAdminClient();
+  await ensureRealisticDemoLibraryCatalog(admin, schoolId);
   const { data } = await admin.from("library_books").select("*").eq("school_id", schoolId).order("title");
   return (data ?? []).map((b) => ({
     id: b.id,
