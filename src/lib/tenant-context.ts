@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSchoolAdminRole } from "@/lib/auth";
@@ -17,48 +18,49 @@ export interface TenantSessionContext {
   isSupportSession: boolean;
 }
 
-export async function getTenantSession(): Promise<TenantSessionContext | null> {
+export const getTenantSession = cache(async (): Promise<TenantSessionContext | null> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { data: claimsData } = await supabase.auth.getClaims();
+  let userId = (claimsData?.claims as { sub?: string } | undefined)?.sub;
+  if (!userId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id;
+  }
+  if (!userId) return null;
 
   const admin = createAdminClient();
   const { data: prof } = await admin
     .from("profiles")
-    .select("id, full_name, email, role, sub_role, school_id, status, deleted_at")
-    .eq("id", user.id)
+    .select(
+      "id, full_name, email, role, sub_role, school_id, status, deleted_at, schools(id, school_code, name, status)",
+    )
+    .eq("id", userId)
     .is("deleted_at", null)
     .maybeSingle();
 
   if (!prof || prof.status !== "Active") return null;
 
-  let activeSchoolId = prof.school_id;
   let supportReadOnly = false;
   let isSupportSession = false;
+  let school = Array.isArray(prof.schools) ? prof.schools[0] : prof.schools;
 
   if (prof.role === "super_admin") {
     const { data: ss } = await admin
       .from("support_sessions")
-      .select("school_id, read_only")
-      .eq("super_admin_id", user.id)
+      .select("school_id, read_only, schools(id, school_code, name, status)")
+      .eq("super_admin_id", userId)
       .is("ended_at", null)
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (!ss) return null;
-    activeSchoolId = ss.school_id;
     supportReadOnly = ss.read_only;
     isSupportSession = true;
+    school = Array.isArray(ss.schools) ? ss.schools[0] : ss.schools;
   }
-
-  const { data: school } = await admin
-    .from("schools")
-    .select("id, school_code, name, status")
-    .eq("id", activeSchoolId)
-    .maybeSingle();
 
   if (!school) return null;
 
@@ -80,7 +82,7 @@ export async function getTenantSession(): Promise<TenantSessionContext | null> {
     readOnly: lifecycleBlocked || supportReadOnly,
     isSupportSession,
   };
-}
+});
 
 export async function requireTenantWrite(
   allowed: "admin_only" | "staff_or_admin" | "teacher_or_admin" | "any_auth" = "staff_or_admin",

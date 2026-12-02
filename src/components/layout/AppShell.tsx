@@ -183,7 +183,7 @@ export function AppShell({
   const tenantCtx = tenantSnap.ctx;
 
   React.useEffect(() => {
-    void AuthService.refreshTenantContext();
+    void AuthService.ensureFreshTenantContext();
   }, [pathname]);
 
   const parentWards = tenantCtx?.parentWards ?? [];

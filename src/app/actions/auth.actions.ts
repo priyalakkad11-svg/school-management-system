@@ -105,21 +105,32 @@ export async function getSchoolPublicBrandingAction(schoolCode?: string) {
 
 export async function getShellTenantContextAction() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims as { sub?: string; email?: string } | undefined;
+  let userId = claims?.sub;
+  let userEmail = claims?.email ?? "";
+  if (!userId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    userId = user?.id;
+    userEmail = user?.email ?? "";
+  }
+  if (!userId) return null;
 
   const admin = createAdminClient();
   const { data: profile } = await admin
     .from("profiles")
-    .select("role, school_id, sub_role, full_name")
-    .eq("id", user.id)
+    .select(
+      "role, school_id, sub_role, full_name, email, schools(id, school_code, name, status, is_demo, enabled_modules, accent_color)",
+    )
+    .eq("id", userId)
     .is("deleted_at", null)
     .maybeSingle();
   if (!profile) return null;
 
   let activeSchoolId = profile.school_id;
+  let school = Array.isArray(profile.schools) ? profile.schools[0] : profile.schools;
   let supportSession: {
     id: string;
     schoolCode: string;
@@ -131,8 +142,10 @@ export async function getShellTenantContextAction() {
   if (profile.role === "super_admin") {
     const { data: ss } = await admin
       .from("support_sessions")
-      .select("id, school_id, reason, read_only, schools(school_code, name)")
-      .eq("super_admin_id", user.id)
+      .select(
+        "id, school_id, reason, read_only, schools(id, school_code, name, status, is_demo, enabled_modules, accent_color)",
+      )
+      .eq("super_admin_id", userId)
       .is("ended_at", null)
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false })
@@ -141,6 +154,7 @@ export async function getShellTenantContextAction() {
     if (ss) {
       activeSchoolId = ss.school_id;
       const sch = Array.isArray(ss.schools) ? ss.schools[0] : ss.schools;
+      if (sch) school = sch;
       supportSession = {
         id: ss.id,
         schoolCode: sch?.school_code ?? "SCHOOL",
@@ -151,19 +165,13 @@ export async function getShellTenantContextAction() {
     }
   }
 
-  const { data: school } = await admin
-    .from("schools")
-    .select("id, school_code, name, status, is_demo, enabled_modules, accent_color")
-    .eq("id", activeSchoolId)
-    .maybeSingle();
-
   const parentWards =
     profile.role === "parent" && activeSchoolId
       ? await fetchParentWardSummaries(admin, {
           schoolId: activeSchoolId,
-          userId: user.id,
-          email: user.email ?? "",
-          userName: profile.full_name || user.email?.split("@")[0] || "Parent",
+          userId,
+          email: userEmail || profile.email,
+          userName: profile.full_name || userEmail.split("@")[0] || "Parent",
           role: "parent",
         })
       : [];

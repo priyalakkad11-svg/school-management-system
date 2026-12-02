@@ -135,6 +135,8 @@ const DEMO_LIBRARY_BOOKS = [
   },
 ];
 
+let demoCatalogEnsured = false;
+
 /**
  * Ensures the demo school's library catalog has a full multi-category book set
  * without altering existing books or live availability counts.
@@ -143,7 +145,7 @@ export async function ensureRealisticDemoLibraryCatalog(
   admin: SupabaseClient<Database>,
   schoolId: string,
 ): Promise<void> {
-  if (schoolId !== DEMO_SCHOOL_ID) return;
+  if (schoolId !== DEMO_SCHOOL_ID || demoCatalogEnsured) return;
 
   const { data: existing } = await admin
     .from("library_books")
@@ -160,4 +162,5 @@ export async function ensureRealisticDemoLibraryCatalog(
   if (missing.length > 0) {
     await admin.from("library_books").insert(missing);
   }
+  demoCatalogEnsured = true;
 }

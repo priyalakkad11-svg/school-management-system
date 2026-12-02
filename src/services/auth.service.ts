@@ -33,6 +33,8 @@ let cachedTenantSnapshot: TenantContextSnapshot = { ctx: null, resolved: false }
 let listenerInitialized = false;
 let inFlightHydration: Promise<SessionUser | null> | null = null;
 let inFlightTenant: Promise<ShellTenantContext> | null = null;
+let lastTenantFetchAt = 0;
+const TENANT_CTX_TTL_MS = 30_000;
 
 const listeners = new Set<() => void>();
 const tenantListeners = new Set<() => void>();
@@ -51,15 +53,24 @@ function setAuthSnapshot(user: SessionUser | null, resolved: boolean) {
 }
 
 function setTenantSnapshot(ctx: ShellTenantContext, resolved: boolean) {
+  if (!ctx) lastTenantFetchAt = 0;
   cachedTenantSnapshot = { ctx, resolved };
   notifyTenantListeners();
 }
 
-function refreshTenantContextInternal(): Promise<ShellTenantContext> {
+function refreshTenantContextInternal(force = true): Promise<ShellTenantContext> {
   if (typeof window === "undefined") return Promise.resolve(null);
+  if (
+    !force &&
+    cachedTenantSnapshot.resolved &&
+    Date.now() - lastTenantFetchAt < TENANT_CTX_TTL_MS
+  ) {
+    return Promise.resolve(cachedTenantSnapshot.ctx);
+  }
   if (inFlightTenant) return inFlightTenant;
   inFlightTenant = getShellTenantContextAction()
     .then((ctx) => {
+      lastTenantFetchAt = Date.now();
       setTenantSnapshot(ctx, true);
       return ctx;
     })
@@ -190,7 +201,12 @@ export const AuthService = {
   },
 
   refreshTenantContext(): Promise<ShellTenantContext> {
-    return refreshTenantContextInternal();
+    lastTenantFetchAt = 0;
+    return refreshTenantContextInternal(true);
+  },
+
+  ensureFreshTenantContext(): Promise<ShellTenantContext> {
+    return refreshTenantContextInternal(false);
   },
 
   async signInWithCredentials(params: {
