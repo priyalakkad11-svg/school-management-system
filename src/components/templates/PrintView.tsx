@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 import { Printer } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card } from "@/components/ui/primitives";
@@ -29,13 +28,9 @@ export function PrintView({
       role={role}
       title={title}
       subtitle={subtitle}
+      backHref={backHref}
       actions={
         <div className="flex items-center gap-2.5 print:hidden">
-          {backHref ? (
-            <Link href={backHref}>
-              <Button variant="outline">Back</Button>
-            </Link>
-          ) : null}
           <Button variant="primary" onClick={() => window.print()}>
             <Printer className="w-4 h-4" aria-hidden="true" />
             <span>Print / Save PDF</span>

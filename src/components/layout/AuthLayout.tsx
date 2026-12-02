@@ -3,7 +3,8 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, CreditCard, MessageSquare } from "lucide-react";
+import { CalendarDays, CreditCard, MessageSquare } from "lucide-react";
+import { BackButton } from "@/components/ui/primitives";
 
 const AUTH_HIGHLIGHTS = [
   { icon: CalendarDays, label: "Attendance & timetable" },
@@ -64,14 +65,10 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
       <main className="flex-1 bg-canvas flex items-center justify-center p-4 sm:p-8 lg:p-12">
         <div className="w-full max-w-[480px] bg-surface border border-line rounded-xl shadow-modal p-6 sm:p-8 flex flex-col gap-4">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-line">
-            <button
-              type="button"
+            <BackButton
               onClick={handleBack}
-              className="min-h-11 px-3 inline-flex items-center gap-1.5 rounded-md border border-line bg-surface text-xs font-semibold text-ink-secondary hover:bg-subtle hover:text-ink cursor-pointer transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{pathname === "/login" ? "Back to Home" : "Back"}</span>
-            </button>
+              label={pathname === "/login" ? "Back to Home" : "Back"}
+            />
             {pathname !== "/login" ? (
               <Link href="/login" className="text-xs font-semibold text-brand hover:underline">
                 Sign In

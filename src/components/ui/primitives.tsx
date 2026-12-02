@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Check, ChevronDown, UploadCloud, AlertCircle, Inbox } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, UploadCloud, AlertCircle, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { StatusTone } from "@/types/domain";
 
@@ -443,6 +443,39 @@ export function FileUpload({
         }}
       />
     </label>
+  );
+}
+
+/** Shared subtle pill Back control matching header & layout chrome. */
+export function BackButton({
+  onClick,
+  label = "Back",
+  compactOnMobile = false,
+  className,
+}: {
+  onClick: () => void;
+  label?: string;
+  compactOnMobile?: boolean;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "group h-9 inline-flex items-center justify-center gap-1.5 rounded-full bg-subtle text-ink-secondary hover:bg-brand-soft hover:text-brand text-xs font-semibold transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus",
+        compactOnMobile ? "w-9 lg:w-auto lg:px-3" : "px-3.5",
+        className,
+      )}
+    >
+      <ArrowLeft
+        className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:-translate-x-0.5"
+        aria-hidden="true"
+      />
+      <span className={compactOnMobile ? "hidden lg:inline" : undefined}>{label}</span>
+    </button>
   );
 }
 

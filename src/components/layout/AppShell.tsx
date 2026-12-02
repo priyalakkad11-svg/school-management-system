@@ -4,7 +4,6 @@ import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   Award,
   Bell,
   BookOpen,
@@ -35,7 +34,7 @@ import {
 } from "@/lib/active-child";
 import { DEMO_USERS } from "@/lib/auth";
 import { getNavForRole, type NavItemConfig } from "@/lib/navigation";
-import { Avatar, Button, Skeleton } from "@/components/ui/primitives";
+import { Avatar, BackButton, Button, Skeleton } from "@/components/ui/primitives";
 import { Drawer } from "@/components/ui/overlays";
 import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/routes";
@@ -146,11 +145,20 @@ export interface AppShellProps {
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  backHref?: string;
   hideBack?: boolean;
   children: React.ReactNode;
 }
 
-export function AppShell({ role, title, subtitle, actions, hideBack = false, children }: AppShellProps) {
+export function AppShell({
+  role,
+  title,
+  subtitle,
+  actions,
+  backHref,
+  hideBack = false,
+  children,
+}: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -276,6 +284,10 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
   );
 
   const handleBack = () => {
+    if (backHref) {
+      router.push(backHref);
+      return;
+    }
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
       return;
@@ -411,16 +423,10 @@ export function AppShell({ role, title, subtitle, actions, hideBack = false, chi
               <Menu className="w-5 h-5" />
             </button>
             {!isPortalRoot && !hideBack ? (
-              <button
-                type="button"
-                onClick={handleBack}
-                aria-label="Back"
-                title="Go back"
-                className="min-h-11 min-w-11 lg:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-surface text-ink-secondary hover:bg-subtle hover:text-ink cursor-pointer shrink-0 text-xs font-semibold transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="hidden lg:inline">Back</span>
-              </button>
+              <>
+                <BackButton onClick={handleBack} compactOnMobile />
+                <span className="hidden sm:block h-5 w-px bg-line shrink-0" aria-hidden="true" />
+              </>
             ) : null}
             <div className="min-w-0">
               <h1 className="text-base sm:text-xl font-bold text-ink truncate">{title}</h1>
