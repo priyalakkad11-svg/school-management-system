@@ -63,7 +63,7 @@
 - [x] D3: `3` Students, Guardians (`parent_students`) & Admissions (`/apply` live + honeypot + rate limit)
 - [x] D4: `4` Teachers & Staff (full profiles, qualifications, class assignments)
 - [x] D5: `5` Attendance & Timetable (edit lock window, absent alerts queue, teacher/room conflict detection)
-- [ ] D5-Followup (Attendance module): block attendance marking on scheduled school holidays and never count holidays as absent in attendance reports or percentages
+- [x] D5-Followup (Attendance module): block attendance marking on scheduled school holidays and never count holidays as absent in attendance reports or percentages
 - [x] D6: `6` Exams, Marks & Report Cards (scales, terms/weightage, marks lock/audited unlock, QR `/verify/[token]`)
 - [x] D7: `7` Fees & Receipts (structures, installments, scholarships/concessions, late fee, partial payment, audited refunds, gapless receipts, defaulters, payment stub)
 - [x] D8: `9` Notices, Messages & Notifications (SMTP email adapter, SMS/WhatsApp stubs, delivery log, class/section/role targeting)
@@ -131,7 +131,7 @@
 ### Module 2D: Admin Attendance & Timetable (33–38)
 - [x] `33. Student Attendance (Class-wise)` (`12:4783`) → `/admin/attendance/students`
 - [x] `34. Attendance Reports` (`12:4932`) → `/admin/attendance/reports`
-- [ ] `Attendance Holiday Rule` → Block attendance on scheduled school holidays and never count them as absent
+- [x] `Attendance Holiday Rule` → Block attendance on scheduled school holidays and never count them as absent
 - [x] `35. Class Timetable (View)` (`12:5098`) → `/admin/timetable/classes`
 - [x] `36. Create / Edit Timetable` (`12:5266`) → `/admin/timetable/builder`
 - [x] `37. Teacher Timetable` (`12:5421`) → `/admin/timetable/teachers`

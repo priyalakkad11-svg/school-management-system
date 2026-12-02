@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Pencil, Trash2 } from "lucide-react";
+import { Download, Eye, Pencil, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, Input, Select, StatusBadge, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog, Modal, useToast } from "@/components/ui/overlays";
@@ -10,6 +10,7 @@ import type { StatusTone } from "@/types/domain";
 import {
   createHomeworkAssignmentAction,
   deleteHomeworkAssignmentAction,
+  getStudyMaterialSignedUrlAction,
   listPortalAcademicDataAction,
   updateHomeworkAssignmentAction,
 } from "@/app/actions/academics-finance.actions";
@@ -28,6 +29,16 @@ interface HomeworkItem {
   submissionCount: number;
   status: HomeworkUiStatus;
   dbStatus: HomeworkDbStatus;
+}
+
+interface SubmissionDetail {
+  id: string;
+  assignmentId: string;
+  studentLabel: string;
+  submissionText: string;
+  attachmentPath: string | null;
+  status: string;
+  submittedAt: string;
 }
 
 const STATUS_TONES: Record<HomeworkUiStatus, StatusTone> = {
@@ -101,6 +112,23 @@ export default function TeacherAssignmentsPage() {
 
   const [deleteTarget, setDeleteTarget] = React.useState<HomeworkItem | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [submissions, setSubmissions] = React.useState<SubmissionDetail[]>([]);
+  const [viewSubsTarget, setViewSubsTarget] = React.useState<HomeworkItem | null>(null);
+
+  const mapSubmissions = (raw: AcademicPayload["submissions"]): SubmissionDetail[] =>
+    raw.map((s) => {
+      const stuRaw = (s as { students?: { full_name: string; admission_no: string } | { full_name: string; admission_no: string }[] | null }).students;
+      const stu = Array.isArray(stuRaw) ? stuRaw[0] : stuRaw;
+      return {
+        id: s.id,
+        assignmentId: s.assignment_id,
+        studentLabel: stu ? `${stu.full_name} (${stu.admission_no})` : "Student",
+        submissionText: s.submission_text,
+        attachmentPath: s.attachment_path ?? null,
+        status: s.status,
+        submittedAt: new Date(s.submitted_at).toLocaleDateString("en-IN"),
+      };
+    });
 
   const loadData = React.useCallback(async () => {
     const res = await listPortalAcademicDataAction();
@@ -109,6 +137,7 @@ export default function TeacherAssignmentsPage() {
     setClassOptions(clsOpts);
     setNewClassId((prev) => prev || clsOpts[0]?.value || "");
     setItems(mapHomeworkItems(res.data.homework, res.data.submissions));
+    setSubmissions(mapSubmissions(res.data.submissions));
   }, []);
 
   React.useEffect(() => {
@@ -119,11 +148,21 @@ export default function TeacherAssignmentsPage() {
       setClassOptions(clsOpts);
       if (clsOpts[0]) setNewClassId(clsOpts[0].value);
       setItems(mapHomeworkItems(res.data.homework, res.data.submissions));
+      setSubmissions(mapSubmissions(res.data.submissions));
     });
     return () => {
       active = false;
     };
   }, []);
+
+  const handleOpenAttachment = async (path: string) => {
+    const res = await getStudyMaterialSignedUrlAction(path);
+    if (!res.ok || !res.data?.signedUrl) {
+      showToast(res.error ?? "Unable to download submitted file.", "warning");
+      return;
+    }
+    window.open(res.data.signedUrl, "_blank", "noopener,noreferrer");
+  };
 
   const filtered = items.filter((i) => {
     if (filterClass !== "all" && !i.className.includes(filterClass)) return false;
@@ -273,7 +312,16 @@ export default function TeacherAssignmentsPage() {
                     <td className="py-3.5 px-4 text-sm font-semibold text-ink">{item.title}</td>
                     <td className="py-3.5 px-4 text-sm text-ink-secondary">{item.className}</td>
                     <td className="py-3.5 px-4 text-sm text-ink-secondary">{item.dueDate}</td>
-                    <td className="py-3.5 px-4 text-sm text-ink">{item.submissions}</td>
+                    <td className="py-3.5 px-4 text-sm text-ink">
+                      <button
+                        type="button"
+                        onClick={() => setViewSubsTarget(item)}
+                        className="inline-flex items-center gap-1.5 text-brand font-semibold hover:underline cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{item.submissions}</span>
+                      </button>
+                    </td>
                     <td className="py-3.5 px-4">
                       <StatusBadge tone={STATUS_TONES[item.status]}>{item.status}</StatusBadge>
                     </td>
@@ -437,6 +485,50 @@ export default function TeacherAssignmentsPage() {
         }
         confirmLabel="Delete Assignment"
       />
+
+      <Modal
+        open={Boolean(viewSubsTarget)}
+        onClose={() => setViewSubsTarget(null)}
+        title={viewSubsTarget ? `Submissions — ${viewSubsTarget.title}` : "Student Submissions"}
+      >
+        <div className="flex flex-col gap-3">
+          {viewSubsTarget ? (
+            submissions.filter((s) => s.assignmentId === viewSubsTarget.id).length === 0 ? (
+              <p className="text-sm text-ink-muted py-4 text-center">
+                No student submissions received yet.
+              </p>
+            ) : (
+              submissions
+                .filter((s) => s.assignmentId === viewSubsTarget.id)
+                .map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="rounded-lg border border-line bg-subtle/50 p-3 flex flex-wrap items-center justify-between gap-2 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-ink">{sub.studentLabel}</div>
+                      <div className="text-xs text-ink-secondary break-words">{sub.submissionText}</div>
+                      <div className="text-[11px] text-ink-muted pt-0.5">Submitted: {sub.submittedAt}</div>
+                    </div>
+                    {sub.attachmentPath ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleOpenAttachment(sub.attachmentPath!)}
+                      >
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Download File</span>
+                      </Button>
+                    ) : (
+                      <StatusBadge tone="info">{sub.status}</StatusBadge>
+                    )}
+                  </div>
+                ))
+            )
+          ) : null}
+        </div>
+      </Modal>
     </AppShell>
   );
 }

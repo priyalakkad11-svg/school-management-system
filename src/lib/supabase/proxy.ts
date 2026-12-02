@@ -14,7 +14,6 @@ const PROTECTED_PREFIXES = [
   "/account",
   "/search",
   "/help",
-  "/status-errors",
 ];
 
 const STAFF_SUBROLE_PREFIXES: Record<string, string[]> = {

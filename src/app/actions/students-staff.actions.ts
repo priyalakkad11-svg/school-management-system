@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { DEMO_SCHOOL_ID, isSchoolAdminRole } from "@/lib/auth";
 import { checkAndConsumeRateLimit } from "@/lib/rate-limit";
 import { dispatchCommunication } from "@/lib/comms-adapter";
+import { findMatchingHoliday } from "@/lib/holiday-utils";
 import { getErrorMessage } from "@/lib/errors";
 import { getTenantSession, requireTenantWrite } from "@/lib/tenant-context";
 import type { ActionResult } from "@/app/actions/auth.actions";
@@ -656,6 +657,19 @@ export async function markStudentAttendanceBatchAction(params: {
     return {
       ok: false,
       error: "Attendance edit window (48 hours) has closed. Ask School Admin to amend past records.",
+    };
+  }
+
+  // Block attendance marking on scheduled school holidays
+  const { data: holidays } = await auth.admin
+    .from("school_holidays")
+    .select("title, holiday_date, end_date, category")
+    .eq("school_id", auth.ctx.schoolId);
+  const matchingHoliday = findMatchingHoliday(holidays ?? [], params.attendanceDate);
+  if (matchingHoliday) {
+    return {
+      ok: false,
+      error: `Cannot mark attendance on scheduled school holiday: ${matchingHoliday.title} (${matchingHoliday.category ?? "Holiday"}).`,
     };
   }
 

@@ -59,8 +59,17 @@ const SEED_ACCOUNTS: SeedAccount[] = [
     email: "priya.lakkad@greenwood.edu",
     fullName: "Priya Lakkad",
     initials: "PL",
-    subtitle: "Super Admin",
+    subtitle: "School Admin",
     phone: "+91 98250 44120",
+  },
+  {
+    role: "principal",
+    userCode: "PRN-001",
+    email: "principal@greenwood.edu",
+    fullName: "Dr. Arvind Kulkarni",
+    initials: "AK",
+    subtitle: "Principal — Greenwood International Academy",
+    phone: "+91 98250 44121",
   },
   {
     role: "teacher",
@@ -98,6 +107,46 @@ const SEED_ACCOUNTS: SeedAccount[] = [
     initials: "MJ",
     subtitle: "Head Librarian & Ops",
     phone: "+91 98230 44553",
+  },
+  {
+    role: "staff",
+    subRole: "accountant",
+    userCode: "STF-012",
+    email: "ramesh.iyer@greenwood.edu",
+    fullName: "Ramesh Iyer",
+    initials: "RI",
+    subtitle: "Senior School Accountant",
+    phone: "+91 98230 44554",
+  },
+  {
+    role: "staff",
+    subRole: "transport",
+    userCode: "STF-013",
+    email: "vikram.rathore@greenwood.edu",
+    fullName: "Vikram Rathore",
+    initials: "VR",
+    subtitle: "Transport Fleet Supervisor",
+    phone: "+91 98230 44555",
+  },
+  {
+    role: "staff",
+    subRole: "hostel",
+    userCode: "STF-014",
+    email: "sunita.deshmukh@greenwood.edu",
+    fullName: "Sunita Deshmukh",
+    initials: "SD",
+    subtitle: "Girls Hostel Warden",
+    phone: "+91 98230 44556",
+  },
+  {
+    role: "staff",
+    subRole: "receptionist",
+    userCode: "STF-015",
+    email: "neha.kapoor@greenwood.edu",
+    fullName: "Neha Kapoor",
+    initials: "NK",
+    subtitle: "Front Desk & Admissions Coordinator",
+    phone: "+91 98230 44557",
   },
 ];
 
@@ -182,10 +231,18 @@ async function main() {
     );
     if (profileErr) throw profileErr;
 
-    console.log(`Seeded [${acc.role}] ${acc.userCode} (${acc.email})`);
+    if (acc.role === "staff" || acc.role === "teacher" || acc.role === "principal") {
+      await admin
+        .from("staff_members")
+        .update({ profile_id: userId, sub_role: acc.subRole ?? null })
+        .eq("school_id", DEMO_SCHOOL_ID)
+        .eq("employee_code", acc.userCode);
+    }
+
+    console.log(`Seeded [${acc.role}${acc.subRole ? `:${acc.subRole}` : ""}] ${acc.userCode} (${acc.email})`);
   }
 
-  console.log("Seed completed for all 5 portal roles.");
+  console.log(`Seed completed for all ${SEED_ACCOUNTS.length} portal accounts.`);
 }
 
 main().catch((err) => {

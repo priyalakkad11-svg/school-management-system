@@ -2,8 +2,14 @@
 
 import React from "react";
 import { PrintView } from "@/components/templates/PrintView";
-import { Select, StatusBadge } from "@/components/ui/primitives";
-import { listPortalAcademicDataAction } from "@/app/actions/academics-finance.actions";
+import { Button, Select, StatusBadge } from "@/components/ui/primitives";
+import { VerificationQrBlock } from "@/components/ui/VerificationQrBlock";
+import { useToast } from "@/components/ui/overlays";
+import {
+  issueQrVerificationTokenAction,
+  listPortalAcademicDataAction,
+  listQrTokensByTypeAction,
+} from "@/app/actions/academics-finance.actions";
 
 interface StudentRow {
   id: string;
@@ -26,20 +32,35 @@ interface MarkRow {
 }
 
 export default function AdminReportCardPrintPage() {
+  const { showToast } = useToast();
+  const [schoolName, setSchoolName] = React.useState("EduCore School");
   const [students, setStudents] = React.useState<StudentRow[]>([]);
   const [marks, setMarks] = React.useState<MarkRow[]>([]);
+  const [tokensByStudent, setTokensByStudent] = React.useState<
+    Record<string, { token: string; referenceCode: string }>
+  >({});
   const [selectedId, setSelectedId] = React.useState("");
+  const [issuingQr, setIssuingQr] = React.useState(false);
 
   React.useEffect(() => {
     let active = true;
-    void listPortalAcademicDataAction().then((res) => {
-      if (!active || !res.ok || !res.data) return;
-      const stuList = res.data.students as StudentRow[];
-      const markList = res.data.marks as MarkRow[];
-      setStudents(stuList);
-      setMarks(markList);
-      const withMarks = stuList.find((s) => markList.some((m) => m.student_id === s.id));
-      setSelectedId((withMarks ?? stuList[0])?.id ?? "");
+    void Promise.all([
+      listPortalAcademicDataAction(),
+      listQrTokensByTypeAction("report_card"),
+    ]).then(([res, qrRes]) => {
+      if (!active) return;
+      if (res.ok && res.data) {
+        const stuList = res.data.students as StudentRow[];
+        const markList = res.data.marks as MarkRow[];
+        setSchoolName(res.data.schoolName || "EduCore School");
+        setStudents(stuList);
+        setMarks(markList);
+        const withMarks = stuList.find((s) => markList.some((m) => m.student_id === s.id));
+        setSelectedId((withMarks ?? stuList[0])?.id ?? "");
+      }
+      if (qrRes.ok && qrRes.data) {
+        setTokensByStudent(qrRes.data);
+      }
     });
     return () => {
       active = false;
@@ -52,7 +73,7 @@ export default function AdminReportCardPrintPage() {
     ? Array.isArray(student.school_classes)
       ? student.school_classes[0]?.name
       : student.school_classes.name
-    : "Class 10";
+    : "Class";
 
   const totalObtained = studentMarks.reduce(
     (sum, m) => sum + Number(m.theory_marks) + Number(m.practical_marks),
@@ -60,6 +81,37 @@ export default function AdminReportCardPrintPage() {
   );
   const totalMax = studentMarks.reduce((sum, m) => sum + Number(m.max_marks || 100), 0);
   const pct = totalMax > 0 ? ((totalObtained / totalMax) * 100).toFixed(1) : "0.0";
+  const activeQr = student ? tokensByStudent[student.id] : undefined;
+
+  const handleIssueQr = async () => {
+    if (!student) return;
+    setIssuingQr(true);
+    try {
+      const refCode = `RC-${student.admission_no}`;
+      const res = await issueQrVerificationTokenAction({
+        docType: "report_card",
+        studentId: student.id,
+        referenceCode: refCode,
+        summary: {
+          studentName: student.full_name,
+          admissionNo: student.admission_no,
+          className: `${className}–${student.section_name}`,
+          scoreSummary: `${totalObtained} / ${totalMax} (${pct}%)`,
+        },
+      });
+      if (!res.ok || !res.data) {
+        showToast(res.error ?? "Unable to issue QR verification token.", "warning");
+        return;
+      }
+      setTokensByStudent((prev) => ({
+        ...prev,
+        [student.id]: { token: res.data!.token, referenceCode: refCode },
+      }));
+      showToast(`QR verification link generated for ${student.full_name}.`, "success");
+    } finally {
+      setIssuingQr(false);
+    }
+  };
 
   return (
     <PrintView
@@ -67,19 +119,30 @@ export default function AdminReportCardPrintPage() {
       title="Official Student Report Card (Print / PDF)"
       subtitle={`Official Academic Transcript • ${className}–${student?.section_name ?? "A"}`}
       documentHeading="OFFICIAL ACADEMIC TRANSCRIPT"
+      documentSubheading={`${schoolName} • Verified Report Card`}
       backHref="/admin/exams/results"
     >
       {students.length > 0 ? (
-        <div className="print:hidden w-full sm:w-72">
-          <Select
-            label="Select Student"
-            value={selectedId}
-            onChange={(e) => setSelectedId(e.target.value)}
-            options={students.map((s) => ({
-              label: `${s.full_name} (${s.admission_no})`,
-              value: s.id,
-            }))}
-          />
+        <div className="print:hidden flex flex-wrap items-end justify-between gap-3">
+          <div className="w-full sm:w-72">
+            <Select
+              label="Select Student"
+              value={selectedId}
+              onChange={(e) => setSelectedId(e.target.value)}
+              options={students.map((s) => ({
+                label: `${s.full_name} (${s.admission_no})`,
+                value: s.id,
+              }))}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={issuingQr || !student}
+            onClick={() => void handleIssueQr()}
+          >
+            {issuingQr ? "Issuing QR..." : activeQr ? "Refresh QR Token" : "Issue QR Verification"}
+          </Button>
         </div>
       ) : null}
 
@@ -155,6 +218,17 @@ export default function AdminReportCardPrintPage() {
           {Number(pct) >= 75 ? "Distinction" : Number(pct) >= 33 ? "Promoted" : "Pending"}
         </StatusBadge>
       </div>
+
+      {activeQr ? (
+        <VerificationQrBlock token={activeQr.token} referenceCode={activeQr.referenceCode} />
+      ) : (
+        <div className="rounded-lg border border-dashed border-line p-3 text-xs text-ink-muted flex flex-wrap items-center justify-between gap-2 print:hidden">
+          <span>No active QR authenticity token issued for this report card yet.</span>
+          <Button type="button" size="sm" variant="outline" disabled={issuingQr || !student} onClick={() => void handleIssueQr()}>
+            Generate QR Token
+          </Button>
+        </div>
+      )}
     </PrintView>
   );
 }

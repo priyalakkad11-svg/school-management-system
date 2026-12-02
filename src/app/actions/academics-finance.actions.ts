@@ -205,6 +205,80 @@ export async function revokeQrTokenAction(token: string): Promise<ActionResult> 
   return { ok: true };
 }
 
+export async function listQrTokensByTypeAction(
+  docType: "report_card" | "id_card",
+): Promise<ActionResult<Record<string, { token: string; referenceCode: string }>>> {
+  const ctx = await getTenantSession();
+  if (!ctx) return { ok: false, error: "Authentication required." };
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("qr_verification_tokens")
+    .select("token, student_id, reference_code, created_at")
+    .eq("school_id", ctx.schoolId)
+    .eq("doc_type", docType)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) return { ok: false, error: getErrorMessage(error) };
+  const byStudent: Record<string, { token: string; referenceCode: string }> = {};
+  for (const row of data ?? []) {
+    if (row.student_id && !byStudent[row.student_id]) {
+      byStudent[row.student_id] = { token: row.token, referenceCode: row.reference_code };
+    }
+  }
+  return { ok: true, data: byStudent };
+}
+
+export async function ensureBatchQrTokensAction(params: {
+  docType: "report_card" | "id_card";
+  entries: Array<{ studentId: string; referenceCode: string; summary: Record<string, string> }>;
+}): Promise<ActionResult<Record<string, { token: string; referenceCode: string }>>> {
+  const auth = await requireTenantWrite("staff_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+  if (params.entries.length === 0) return { ok: true, data: {} };
+
+  const studentIds = params.entries.map((e) => e.studentId);
+  const { data: existing } = await auth.admin
+    .from("qr_verification_tokens")
+    .select("token, student_id, reference_code, created_at")
+    .eq("school_id", auth.ctx.schoolId)
+    .eq("doc_type", params.docType)
+    .in("student_id", studentIds)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: false });
+
+  const result: Record<string, { token: string; referenceCode: string }> = {};
+  for (const row of existing ?? []) {
+    if (row.student_id && !result[row.student_id]) {
+      result[row.student_id] = { token: row.token, referenceCode: row.reference_code };
+    }
+  }
+
+  const missing = params.entries.filter((e) => !result[e.studentId]);
+  if (missing.length > 0) {
+    const { data: inserted, error } = await auth.admin
+      .from("qr_verification_tokens")
+      .insert(
+        missing.map((m) => ({
+          school_id: auth.ctx!.schoolId,
+          doc_type: params.docType,
+          student_id: m.studentId,
+          reference_code: m.referenceCode,
+          summary: m.summary,
+        })),
+      )
+      .select("token, student_id, reference_code");
+    if (error) return { ok: false, error: getErrorMessage(error) };
+    for (const row of inserted ?? []) {
+      if (row.student_id) {
+        result[row.student_id] = { token: row.token, referenceCode: row.reference_code };
+      }
+    }
+  }
+
+  return { ok: true, data: result };
+}
+
 export async function verifyPublicQrToken(token: string) {
   const admin = createAdminClient();
   const { data } = await admin
@@ -306,32 +380,68 @@ export async function issueFeeRefundAction(params: {
   receiptId: string;
   amountInr: number;
   reason: string;
-}): Promise<ActionResult> {
+}): Promise<ActionResult<{ refundId: string }>> {
   const auth = await requireTenantWrite("admin_only");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
-  if (params.reason.trim().length < 5) return { ok: false, error: "Provide an audit reason for refund." };
-
-  const { data: rcp } = await auth.admin
-    .from("fee_receipts")
-    .select("id, student_id, amount_inr")
-    .eq("id", params.receiptId)
-    .eq("school_id", auth.ctx.schoolId)
-    .single();
-  if (!rcp || params.amountInr > Number(rcp.amount_inr)) {
-    return { ok: false, error: "Invalid receipt or refund amount exceeds collected payment." };
+  if (!Number.isFinite(params.amountInr) || params.amountInr <= 0) {
+    return { ok: false, error: "Enter a valid positive refund amount." };
+  }
+  if (params.reason.trim().length < 5) {
+    return { ok: false, error: "Provide an audit reason (min 5 characters) for refund." };
   }
 
-  const { error } = await auth.admin.from("fee_refunds").insert({
-    school_id: auth.ctx.schoolId,
-    receipt_id: rcp.id,
-    student_id: rcp.student_id,
-    amount_inr: params.amountInr,
-    reason: params.reason.trim(),
-    refunded_by: auth.ctx.userId,
-  });
-  if (error) return { ok: false, error: getErrorMessage(error) };
+  const [{ data: rcp }, { data: prevRefunds }] = await Promise.all([
+    auth.admin
+      .from("fee_receipts")
+      .select("id, student_id, amount_inr")
+      .eq("id", params.receiptId)
+      .eq("school_id", auth.ctx.schoolId)
+      .single(),
+    auth.admin
+      .from("fee_refunds")
+      .select("amount_inr")
+      .eq("school_id", auth.ctx.schoolId)
+      .eq("receipt_id", params.receiptId),
+  ]);
+
+  const alreadyRefunded = (prevRefunds ?? []).reduce((sum, r) => sum + Number(r.amount_inr ?? 0), 0);
+  if (!rcp || alreadyRefunded + params.amountInr > Number(rcp.amount_inr)) {
+    return { ok: false, error: "Invalid receipt or cumulative refund exceeds collected payment." };
+  }
+
+  const { data: inserted, error } = await auth.admin
+    .from("fee_refunds")
+    .insert({
+      school_id: auth.ctx.schoolId,
+      receipt_id: rcp.id,
+      student_id: rcp.student_id,
+      amount_inr: params.amountInr,
+      reason: params.reason.trim(),
+      refunded_by: auth.ctx.userId,
+    })
+    .select("id")
+    .single();
+  if (error || !inserted) return { ok: false, error: getErrorMessage(error) };
+
+  revalidatePath("/admin");
   revalidatePath("/admin/fees/collect");
-  return { ok: true };
+  revalidatePath("/admin/fees/receipt");
+  revalidatePath("/admin/fees/reports");
+  return { ok: true, data: { refundId: inserted.id } };
+}
+
+export async function listFeeRefundsAction() {
+  const ctx = await getTenantSession();
+  if (!ctx) return { ok: false as const, error: "Authentication required." };
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("fee_refunds")
+    .select("id, receipt_id, student_id, amount_inr, reason, refunded_at, fee_receipts(receipt_number), students(full_name, admission_no)")
+    .eq("school_id", ctx.schoolId)
+    .order("refunded_at", { ascending: false })
+    .limit(50);
+  if (error) return { ok: false as const, error: getErrorMessage(error) };
+  return { ok: true as const, data: data ?? [] };
 }
 
 // ---------- D8: Notices, Events, Complaints, Messages, Notifications ----------
@@ -1122,12 +1232,30 @@ export async function deleteHomeworkAssignmentAction(id: string): Promise<Action
   return { ok: true };
 }
 
-export async function submitStudentHomeworkAction(params: {
-  assignmentId?: string;
-  submissionText: string;
-}): Promise<ActionResult> {
+export async function submitStudentHomeworkAction(
+  input:
+    | FormData
+    | {
+        assignmentId?: string;
+        submissionText: string;
+      },
+): Promise<ActionResult<{ attachmentPath?: string | null; fileName?: string | null }>> {
   const auth = await requireTenantWrite("any_auth");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+
+  const isFd = input instanceof FormData;
+  const requestedAssignmentId = isFd
+    ? String(input.get("assignmentId") ?? "").trim() || undefined
+    : input.assignmentId;
+  const submissionText = isFd
+    ? String(input.get("submissionText") ?? "").trim()
+    : input.submissionText.trim();
+  const rawFile = isFd ? input.get("file") : null;
+  const file = rawFile instanceof File && rawFile.size > 0 ? rawFile : null;
+
+  if (!submissionText && !file) {
+    return { ok: false, error: "Attach a solution file or enter a submission note." };
+  }
 
   let { data: stu } = await auth.admin
     .from("students")
@@ -1144,7 +1272,7 @@ export async function submitStudentHomeworkAction(params: {
       .maybeSingle();
     stu = firstStu;
   }
-  let assignId = params.assignmentId;
+  let assignId = requestedAssignmentId;
   if (!assignId) {
     const { data: hw } = await auth.admin
       .from("homework_assignments")
@@ -1156,19 +1284,49 @@ export async function submitStudentHomeworkAction(params: {
   }
   if (!stu || !assignId) return { ok: false, error: "Assignment or student record not found." };
 
+  let attachmentPath: string | null = null;
+  if (file) {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "submission.pdf";
+    const storagePath = `${auth.ctx.schoolId}/homework/${assignId}/${stu.id}-${Date.now()}-${safeName}`;
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const { error: upErr } = await auth.admin.storage
+      .from("study-material")
+      .upload(storagePath, buffer, {
+        contentType: file.type || "application/octet-stream",
+        upsert: true,
+      });
+    if (upErr) return { ok: false, error: getErrorMessage(upErr, "File upload failed.") };
+    attachmentPath = storagePath;
+  }
+
+  const upsertPayload: {
+    school_id: string;
+    assignment_id: string;
+    student_id: string;
+    submission_text: string;
+    status: string;
+    submitted_at: string;
+    attachment_path?: string;
+  } = {
+    school_id: auth.ctx.schoolId,
+    assignment_id: assignId,
+    student_id: stu.id,
+    submission_text: submissionText || (file ? `Uploaded ${file.name}` : "Submitted"),
+    status: "Submitted",
+    submitted_at: new Date().toISOString(),
+  };
+  if (attachmentPath) {
+    upsertPayload.attachment_path = attachmentPath;
+  }
+
   const { error } = await auth.admin.from("homework_submissions").upsert(
-    {
-      school_id: auth.ctx.schoolId,
-      assignment_id: assignId,
-      student_id: stu.id,
-      submission_text: params.submissionText.trim(),
-      status: "Submitted",
-    },
+    upsertPayload,
     { onConflict: "school_id,assignment_id,student_id" },
   );
   if (error) return { ok: false, error: getErrorMessage(error) };
   revalidatePath("/student/homework");
-  return { ok: true };
+  revalidatePath("/teacher/assignments");
+  return { ok: true, data: { attachmentPath, fileName: file?.name ?? null } };
 }
 
 export async function requestStudentLeaveAction(params: {
@@ -1420,7 +1578,10 @@ export async function listPortalAcademicDataAction() {
   let guarQ = admin.from("parent_students").select("student_id, is_primary, guardians(*)").eq("school_id", ctx.schoolId);
   let marksQ = admin.from("exam_marks").select("*, exams(name), subjects(name), students(full_name, admission_no, roll_no)").eq("school_id", ctx.schoolId);
   let rcpQ = admin.from("fee_receipts").select("*, students(full_name, admission_no)").eq("school_id", ctx.schoolId);
-  let subQ = admin.from("homework_submissions").select("*").eq("school_id", ctx.schoolId);
+  let subQ = admin
+    .from("homework_submissions")
+    .select("*, students(full_name, admission_no)")
+    .eq("school_id", ctx.schoolId);
   let leaveQ = admin.from("student_leave_requests").select("*, students(full_name, section_name)").eq("school_id", ctx.schoolId);
 
   if (wardIds !== null) {

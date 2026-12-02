@@ -1,4 +1,7 @@
 import {
+  getLiveDashboardTrendAction,
+} from "@/app/actions/analytics.actions";
+import {
   addSchoolHolidayAction,
   listSchoolHolidaysAction,
 } from "@/app/actions/academics-finance.actions";
@@ -47,14 +50,7 @@ export const StaffService = {
 
 export const AcademicService = {
   listExams: () => getLiveExamsAction(),
-  getDashboardTrend: async () => [
-    { month: "Jun", feeLakhs: 28, attendancePct: 92 },
-    { month: "Jul", feeLakhs: 24, attendancePct: 95 },
-    { month: "Aug", feeLakhs: 36, attendancePct: 93 },
-    { month: "Sep", feeLakhs: 21, attendancePct: 94 },
-    { month: "Oct", feeLakhs: 32, attendancePct: 96 },
-    { month: "Nov", feeLakhs: 43, attendancePct: 95.4 },
-  ],
+  getDashboardTrend: () => getLiveDashboardTrendAction(),
 };
 
 export const FinanceService = {

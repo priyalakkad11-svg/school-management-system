@@ -200,3 +200,30 @@ export function splitUpcomingAndPastHolidays(
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
   return { upcoming, past };
 }
+
+export interface HolidayRangeLike {
+  title: string;
+  holiday_date: string;
+  end_date?: string | null;
+  category?: string;
+}
+
+/**
+ * Checks whether an ISO date (YYYY-MM-DD) falls within any scheduled school holiday range.
+ */
+export function findMatchingHoliday<T extends HolidayRangeLike>(
+  holidays: readonly T[],
+  isoDate: string,
+): T | null {
+  const target = isoDate.slice(0, 10);
+  if (!target) return null;
+  for (const holiday of holidays) {
+    const start = holiday.holiday_date.slice(0, 10);
+    const endRaw = holiday.end_date ? holiday.end_date.slice(0, 10) : start;
+    const end = endRaw >= start ? endRaw : start;
+    if (target >= start && target <= end) {
+      return holiday;
+    }
+  }
+  return null;
+}
