@@ -22,10 +22,10 @@ export default function VehiclesDriversPage() {
   const { showToast } = useToast();
   const [vehicles, setVehicles] = React.useState<VehicleRow[]>([]);
   const [open, setOpen] = React.useState(false);
-  const [vehicleNo, setVehicleNo] = React.useState("MH-12-TR-8840");
-  const [driverName, setDriverName] = React.useState("Suresh Jadhav");
-  const [driverPhone, setDriverPhone] = React.useState("+91 98225 44190");
-  const [capacity, setCapacity] = React.useState("40");
+  const [vehicleNo, setVehicleNo] = React.useState("");
+  const [driverName, setDriverName] = React.useState("");
+  const [driverPhone, setDriverPhone] = React.useState("");
+  const [capacity, setCapacity] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
   const load = React.useCallback(async () => {
@@ -97,10 +97,10 @@ export default function VehiclesDriversPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Add Fleet Vehicle & Driver">
         <form onSubmit={handleAdd} className="flex flex-col gap-3">
-          <Input label="Registration / Bus No" required value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} />
-          <Input label="Driver Full Name" required value={driverName} onChange={(e) => setDriverName(e.target.value)} />
-          <Input label="Driver Phone" required value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} />
-          <Input label="Seat Capacity" type="number" required value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+          <Input label="Registration / Bus No" placeholder="Enter vehicle registration no (e.g., MH-12-TR-8840)" required value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} />
+          <Input label="Driver Full Name" placeholder="Enter driver full name" required value={driverName} onChange={(e) => setDriverName(e.target.value)} />
+          <Input label="Driver Phone" placeholder="Enter driver contact number" required value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} />
+          <Input label="Seat Capacity" type="number" placeholder="Enter seating capacity (e.g., 40)" required value={capacity} onChange={(e) => setCapacity(e.target.value)} />
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Saving..." : "Register Vehicle"}
           </Button>

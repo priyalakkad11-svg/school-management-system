@@ -96,14 +96,14 @@ export default function FeeStructureSetupPage() {
   const [name, setName] = React.useState("");
   const [classId, setClassId] = React.useState("");
   const [frequency, setFrequency] = React.useState<"Annual" | "Quarterly" | "Monthly" | "One-time">("Quarterly");
-  const [amount, setAmount] = React.useState("4500");
-  const [dueDate, setDueDate] = React.useState("2026-12-31");
-  const [lateFeePerDay, setLateFeePerDay] = React.useState("25");
+  const [amount, setAmount] = React.useState("");
+  const [dueDate, setDueDate] = React.useState("");
+  const [lateFeePerDay, setLateFeePerDay] = React.useState("");
   const [savingHead, setSavingHead] = React.useState(false);
 
   const [demandModalOpen, setDemandModalOpen] = React.useState(false);
   const [selectedStructId, setSelectedStructId] = React.useState("all");
-  const [billingPeriod, setBillingPeriod] = React.useState("Term 2 (Dec 2026)");
+  const [billingPeriod, setBillingPeriod] = React.useState("");
   const [applyLateFee, setApplyLateFee] = React.useState(true);
   const [generating, setGenerating] = React.useState(false);
 
@@ -325,7 +325,7 @@ export default function FeeStructureSetupPage() {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Fee Head & Slab">
         <form onSubmit={handleAdd} className="flex flex-col gap-4">
-          <Input label="Fee Head Title" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input label="Fee Head Title" placeholder="Enter fee head title (e.g., Science Lab Fee)" value={name} onChange={(e) => setName(e.target.value)} required />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select
               label="Target Class"
@@ -346,9 +346,9 @@ export default function FeeStructureSetupPage() {
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Input label="Amount (INR)" type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} required />
+            <Input label="Amount (INR)" type="number" min={1} placeholder="Enter amount (INR)" value={amount} onChange={(e) => setAmount(e.target.value)} required />
             <Input label="Due Date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
-            <Input label="Late Fee/Day (INR)" type="number" min={0} value={lateFeePerDay} onChange={(e) => setLateFeePerDay(e.target.value)} />
+            <Input label="Late Fee/Day (INR)" type="number" min={0} placeholder="Enter daily late fee" value={lateFeePerDay} onChange={(e) => setLateFeePerDay(e.target.value)} />
           </div>
           <Button type="submit" variant="primary" disabled={savingHead} className="w-full">
             {savingHead ? "Saving..." : "Save Fee Head"}
@@ -371,7 +371,7 @@ export default function FeeStructureSetupPage() {
             label="Billing Period / Installment Label"
             value={billingPeriod}
             onChange={(e) => setBillingPeriod(e.target.value)}
-            placeholder="e.g. Term 2 (Dec 2026)"
+            placeholder="Enter billing period (e.g., Term 2 Dec 2026)"
             required
           />
           <Checkbox

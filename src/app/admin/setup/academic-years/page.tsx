@@ -14,9 +14,9 @@ export default function AcademicYearsPage() {
   const [query, setQuery] = React.useState<TableQueryParams>({ page: 1, pageSize: 8 });
   const [modalOpen, setModalOpen] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
-  const [name, setName] = React.useState("AY 2028–29 (Planned)");
-  const [startDate, setStartDate] = React.useState("2028-04-01");
-  const [endDate, setEndDate] = React.useState("2029-03-31");
+  const [name, setName] = React.useState("");
+  const [startDate, setStartDate] = React.useState("");
+  const [endDate, setEndDate] = React.useState("");
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["setup-academic-years", query],
@@ -119,7 +119,7 @@ export default function AcademicYearsPage() {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Create New Academic Year">
         <form onSubmit={handleCreate} className="flex flex-col gap-4">
-          <Input label="Session Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label="Session Name" placeholder="Enter session name (e.g., AY 2027–28)" value={name} onChange={(e) => setName(e.target.value)} required />
           <Input
             label="Start Date"
             type="date"

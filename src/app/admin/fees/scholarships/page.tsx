@@ -23,7 +23,7 @@ export default function ScholarshipsPage() {
   const [list, setList] = React.useState<ScholarshipRow[]>([]);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [name, setName] = React.useState("");
-  const [discount, setDiscount] = React.useState("15% Tuition Waiver");
+  const [discount, setDiscount] = React.useState("");
 
   const reload = React.useCallback(async () => {
     const res = await listPortalExtraDataAction();
@@ -134,8 +134,8 @@ export default function ScholarshipsPage() {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Create Scholarship Scheme">
         <form onSubmit={handleAdd} className="flex flex-col gap-4">
-          <Input label="Scheme Title" value={name} onChange={(e) => setName(e.target.value)} />
-          <Input label="Waiver Rule" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+          <Input label="Scheme Title" placeholder="Enter scholarship or concession name" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input label="Waiver Rule" placeholder="Enter waiver (e.g., 15% Tuition Waiver or ₹5000)" value={discount} onChange={(e) => setDiscount(e.target.value)} required />
           <Button type="submit" variant="primary" className="w-full">
             Save Scholarship
           </Button>

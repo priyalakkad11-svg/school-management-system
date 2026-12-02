@@ -47,7 +47,7 @@ export default function StudentHomeworkPage() {
   const { showToast } = useToast();
   const [items, setItems] = React.useState<StudentHomework[]>([]);
   const [selectedId, setSelectedId] = React.useState("");
-  const [note, setNote] = React.useState("Completed all exercises.");
+  const [note, setNote] = React.useState("");
   const [fileName, setFileName] = React.useState("Drop PDF / DOCX / PNG or click to attach");
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -253,6 +253,7 @@ export default function StudentHomeworkPage() {
             ) : null}
             <Input
               label="Student Note"
+              placeholder="Enter submission note (optional if file attached)"
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />

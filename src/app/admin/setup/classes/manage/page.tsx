@@ -14,17 +14,13 @@ function ManageClassEditor({ editId, initial }: { editId?: string; initial?: Sch
   const { showToast } = useToast();
   const [saving, setSaving] = React.useState(false);
 
-  const [className, setClassName] = React.useState(initial?.name ?? "Class 11 (Commerce)");
-  const [gradeOrder, setGradeOrder] = React.useState(String(initial?.gradeOrder ?? 11));
+  const [className, setClassName] = React.useState(initial?.name ?? "");
+  const [gradeOrder, setGradeOrder] = React.useState(initial?.gradeOrder ? String(initial.gradeOrder) : "");
   const [wing, setWing] = React.useState(initial?.wing ?? "Senior Wing");
-  const [sections, setSections] = React.useState(initial?.sections.join(", ") ?? "A, B");
-  const [capacity, setCapacity] = React.useState(String(initial?.capacity ?? 80));
-  const [roomBlock, setRoomBlock] = React.useState(
-    initial?.roomBlock ?? "Senior Academic Block — Floor 2",
-  );
-  const [classTeachers, setClassTeachers] = React.useState(
-    initial?.classTeachers ?? "Mrs. Kavita Nair (+1)",
-  );
+  const [sections, setSections] = React.useState(initial?.sections.join(", ") ?? "");
+  const [capacity, setCapacity] = React.useState(initial?.capacity ? String(initial.capacity) : "");
+  const [roomBlock, setRoomBlock] = React.useState(initial?.roomBlock ?? "");
+  const [classTeachers, setClassTeachers] = React.useState(initial?.classTeachers ?? "");
   const [status, setStatus] = React.useState<"Active" | "Inactive">(initial?.status ?? "Active");
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -61,12 +57,14 @@ function ManageClassEditor({ editId, initial }: { editId?: string; initial?: Sch
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Input label="Class Name" value={className} onChange={(e) => setClassName(e.target.value)} />
+          <Input label="Class Name" placeholder="Enter class name (e.g., Class 11 Commerce)" value={className} onChange={(e) => setClassName(e.target.value)} required />
           <Input
             label="Numeric Order / Grade (1–12)"
             type="number"
+            placeholder="Enter numeric grade order (e.g., 11)"
             value={gradeOrder}
             onChange={(e) => setGradeOrder(e.target.value)}
+            required
           />
           <Select
             label="Academic Wing"
@@ -80,18 +78,23 @@ function ManageClassEditor({ editId, initial }: { editId?: string; initial?: Sch
           />
           <Input
             label="Sections (Comma-separated)"
+            placeholder="Enter sections (e.g., A, B)"
             value={sections}
             onChange={(e) => setSections(e.target.value)}
+            required
           />
           <Input
             label="Total Seat Capacity"
             type="number"
+            placeholder="Enter total seat capacity (e.g., 80)"
             value={capacity}
             onChange={(e) => setCapacity(e.target.value)}
+            required
           />
-          <Input label="Default Room Block" value={roomBlock} onChange={(e) => setRoomBlock(e.target.value)} />
+          <Input label="Default Room Block" placeholder="Enter room / block location" value={roomBlock} onChange={(e) => setRoomBlock(e.target.value)} />
           <Input
             label="Homeroom / Class Teachers"
+            placeholder="Enter homeroom or class teacher name"
             value={classTeachers}
             onChange={(e) => setClassTeachers(e.target.value)}
           />

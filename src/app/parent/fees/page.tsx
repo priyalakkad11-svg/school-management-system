@@ -35,7 +35,7 @@ export default function ParentFeesPage() {
   const [selectedStudentId, setSelectedStudentId] = React.useState("");
   const [payAmount, setPayAmount] = React.useState("0");
   const [method, setMethod] = React.useState<"UPI" | "Card" | "NetBanking">("UPI");
-  const [upiId, setUpiId] = React.useState("parent@okhdfcbank");
+  const [upiId, setUpiId] = React.useState("");
   const [paying, setPaying] = React.useState(false);
 
   const syncCheckoutAmount = React.useCallback((allRows: ParentFeeRow[], stuId: string) => {
@@ -300,6 +300,7 @@ export default function ParentFeesPage() {
             />
             <Input
               label="UPI ID / Reference"
+              placeholder="Enter UPI ID or payment reference"
               value={upiId}
               onChange={(e) => setUpiId(e.target.value)}
             />

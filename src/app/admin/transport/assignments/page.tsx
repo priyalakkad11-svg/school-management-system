@@ -14,7 +14,7 @@ export default function StudentTransportAssignmentPage() {
   const [students, setStudents] = React.useState<Student[]>([]);
   const [routeId, setRouteId] = React.useState("");
   const [studentId, setStudentId] = React.useState("");
-  const [pickupStop, setPickupStop] = React.useState("Oakridge Crossing");
+  const [pickupStop, setPickupStop] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
   const load = React.useCallback(async () => {
@@ -86,6 +86,7 @@ export default function StudentTransportAssignmentPage() {
           />
           <Input
             label="Pickup Stop"
+            placeholder="Enter pickup bus stop name"
             required
             value={pickupStop}
             onChange={(e) => setPickupStop(e.target.value)}

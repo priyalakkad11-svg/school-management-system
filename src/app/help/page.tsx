@@ -38,8 +38,8 @@ export default function HelpSupportPage() {
   const { showToast } = useToast();
   const [moduleName, setModuleName] = React.useState("fees");
   const [priority, setPriority] = React.useState("high");
-  const [subject, setSubject] = React.useState("Razorpay webhook delay on UPI payments");
-  const [description, setDescription] = React.useState("Receipt generation takes ~15s after payment...");
+  const [subject, setSubject] = React.useState("");
+  const [description, setDescription] = React.useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,11 +96,13 @@ export default function HelpSupportPage() {
             />
             <Input
               label="Subject"
+              placeholder="Enter support issue subject"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
             />
             <Textarea
               label="Description"
+              placeholder="Describe the issue or request in detail"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />

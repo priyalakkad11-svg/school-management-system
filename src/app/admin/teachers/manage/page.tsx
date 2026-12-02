@@ -16,19 +16,19 @@ export default function AddEditTeacherPage() {
       cancelHref="/admin/teachers"
       submitLabel="Save Faculty Record"
       initialValues={{
-        empId: "TCH-112",
-        name: "Dr. Snehalata Kulkarni",
-        department: "Chemistry",
-        designation: "PGT Chemistry",
-        qualification: "Ph.D. Organic Chemistry, B.Ed.",
-        email: "snehalata.k@greenwood.edu",
-        phone: "+91 98250 88120",
-        salaryGross: "72000",
-        classesAssigned: "Class 11–Sci, Class 12–Sci",
+        empId: "",
+        name: "",
+        department: "Mathematics",
+        designation: "",
+        qualification: "",
+        email: "",
+        phone: "",
+        salaryGross: "",
+        classesAssigned: "",
       }}
       fields={[
-        { name: "empId", label: "Employee ID", type: "text", required: true },
-        { name: "name", label: "Full Name", type: "text", required: true },
+        { name: "empId", label: "Employee ID", type: "text", required: true, placeholder: "Enter employee ID (e.g., TCH-112)" },
+        { name: "name", label: "Full Name", type: "text", required: true, placeholder: "Enter faculty full name" },
         {
           name: "department",
           label: "Department",
@@ -41,12 +41,12 @@ export default function AddEditTeacherPage() {
             { label: "Computer Science", value: "Computer Science" },
           ],
         },
-        { name: "designation", label: "Designation", type: "text", required: true },
-        { name: "qualification", label: "Academic Qualifications", type: "text" },
-        { name: "email", label: "Official Email", type: "email", required: true },
-        { name: "phone", label: "Mobile Number", type: "text", required: true },
-        { name: "salaryGross", label: "Monthly Gross Salary (₹)", type: "number" },
-        { name: "classesAssigned", label: "Classes Assigned", type: "text", colSpan: 2 },
+        { name: "designation", label: "Designation", type: "text", required: true, placeholder: "Enter designation (e.g., PGT Chemistry)" },
+        { name: "qualification", label: "Academic Qualifications", type: "text", placeholder: "Enter qualifications (e.g., M.Sc., B.Ed.)" },
+        { name: "email", label: "Official Email", type: "email", required: true, placeholder: "Enter official email address" },
+        { name: "phone", label: "Mobile Number", type: "text", required: true, placeholder: "Enter mobile number" },
+        { name: "salaryGross", label: "Monthly Gross Salary (₹)", type: "number", placeholder: "Enter monthly gross salary" },
+        { name: "classesAssigned", label: "Classes Assigned", type: "text", colSpan: 2, placeholder: "Enter assigned classes (e.g., Class 11–Sci, Class 12–Sci)" },
       ]}
       onSubmitted={async (values) => {
         const res = await upsertStaffMemberAction({

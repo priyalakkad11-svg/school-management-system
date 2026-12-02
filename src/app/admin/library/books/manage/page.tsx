@@ -42,13 +42,13 @@ function ManageBookInner() {
         isbn: editingBook?.isbn ?? "",
         category: editingBook?.category ?? "Science",
         shelf: editingBook?.shelf ?? "",
-        copies: String(editingBook?.total ?? 5),
+        copies: editingBook?.total ? String(editingBook.total) : "",
       }}
       fields={[
-        { name: "accNo", label: "Accession No", type: "text", required: true, placeholder: "e.g., LIB-1016" },
-        { name: "isbn", label: "ISBN-13", type: "text", required: true, placeholder: "e.g., 978-0143442001" },
-        { name: "title", label: "Book Title", type: "text", required: true, placeholder: "e.g., Concepts of Physics Vol. 2" },
-        { name: "author", label: "Author", type: "text", required: true, placeholder: "e.g., H.C. Verma" },
+        { name: "accNo", label: "Accession No", type: "text", required: true, placeholder: "Enter accession no (e.g., LIB-1016)" },
+        { name: "isbn", label: "ISBN-13", type: "text", required: true, placeholder: "Enter ISBN-13 (e.g., 978-0143442001)" },
+        { name: "title", label: "Book Title", type: "text", required: true, placeholder: "Enter book title" },
+        { name: "author", label: "Author", type: "text", required: true, placeholder: "Enter author name" },
         {
           name: "category",
           label: "Category",
@@ -62,8 +62,8 @@ function ManageBookInner() {
             { label: "Reference", value: "Reference" },
           ],
         },
-        { name: "shelf", label: "Shelf / Rack Code", type: "text", placeholder: "e.g., Rack A-05" },
-        { name: "copies", label: "Total Copies", type: "number" },
+        { name: "shelf", label: "Shelf / Rack Code", type: "text", placeholder: "Enter shelf / rack code (e.g., Rack A-05)" },
+        { name: "copies", label: "Total Copies", type: "number", placeholder: "Enter total copies (e.g., 5)" },
       ]}
       onSubmitted={async (values) => {
         const res = await upsertLibraryBookAction({

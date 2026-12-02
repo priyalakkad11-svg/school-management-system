@@ -14,11 +14,11 @@ export default function HostelRoomsPage() {
   const { showToast } = useToast();
   const [rows, setRows] = React.useState<HostelRoom[]>([]);
   const [open, setOpen] = React.useState(false);
-  const [hostelBlock, setHostelBlock] = React.useState("Emerald Bhavan");
-  const [roomNo, setRoomNo] = React.useState("EB-305");
-  const [roomType, setRoomType] = React.useState("4-Bed Shared");
-  const [capacity, setCapacity] = React.useState("4");
-  const [fee, setFee] = React.useState("4800");
+  const [hostelBlock, setHostelBlock] = React.useState("");
+  const [roomNo, setRoomNo] = React.useState("");
+  const [roomType, setRoomType] = React.useState("");
+  const [capacity, setCapacity] = React.useState("");
+  const [fee, setFee] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
   const load = React.useCallback(async () => {
@@ -113,11 +113,11 @@ export default function HostelRoomsPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Add Hostel Room">
         <form onSubmit={handleAdd} className="flex flex-col gap-3">
-          <Input label="Hostel Wing / Block" required value={hostelBlock} onChange={(e) => setHostelBlock(e.target.value)} />
-          <Input label="Room No" required value={roomNo} onChange={(e) => setRoomNo(e.target.value)} />
-          <Input label="Room Type" required value={roomType} onChange={(e) => setRoomType(e.target.value)} />
-          <Input label="Bed Capacity" type="number" required value={capacity} onChange={(e) => setCapacity(e.target.value)} />
-          <Input label="Monthly Fee (₹)" type="number" required value={fee} onChange={(e) => setFee(e.target.value)} />
+          <Input label="Hostel Wing / Block" placeholder="Enter hostel wing or block (e.g., Emerald Bhavan)" required value={hostelBlock} onChange={(e) => setHostelBlock(e.target.value)} />
+          <Input label="Room No" placeholder="Enter room number (e.g., EB-305)" required value={roomNo} onChange={(e) => setRoomNo(e.target.value)} />
+          <Input label="Room Type" placeholder="Enter room type (e.g., 4-Bed Shared)" required value={roomType} onChange={(e) => setRoomType(e.target.value)} />
+          <Input label="Bed Capacity" type="number" placeholder="Enter bed capacity (e.g., 4)" required value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+          <Input label="Monthly Fee (₹)" type="number" placeholder="Enter monthly fee in INR" required value={fee} onChange={(e) => setFee(e.target.value)} />
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Saving..." : "Save Hostel Room"}
           </Button>

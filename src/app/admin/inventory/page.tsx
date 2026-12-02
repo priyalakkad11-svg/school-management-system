@@ -12,9 +12,9 @@ export default function InventoryAssetsPage() {
   const { showToast } = useToast();
   const [assets, setAssets] = React.useState<InventoryAsset[]>([]);
   const [open, setOpen] = React.useState(false);
-  const [tag, setTag] = React.useState("AST-IT-099");
+  const [tag, setTag] = React.useState("");
   const [name, setName] = React.useState("");
-  const [dept, setDept] = React.useState("CS Lab 1 & 2");
+  const [dept, setDept] = React.useState("");
 
   React.useEffect(() => {
     let active = true;
@@ -64,9 +64,9 @@ export default function InventoryAssetsPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Register Campus Asset">
         <form onSubmit={handleAdd} className="flex flex-col gap-4">
-          <Input label="Asset Tag" value={tag} onChange={(e) => setTag(e.target.value)} />
-          <Input label="Item Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <Input label="Department / Lab" value={dept} onChange={(e) => setDept(e.target.value)} />
+          <Input label="Asset Tag" placeholder="Enter asset tag (e.g., AST-IT-099)" value={tag} onChange={(e) => setTag(e.target.value)} required />
+          <Input label="Item Name" placeholder="Enter asset or equipment name" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input label="Department / Lab" placeholder="Enter department or lab location" value={dept} onChange={(e) => setDept(e.target.value)} required />
           <Button type="submit" variant="primary" className="w-full">
             Save Asset
           </Button>

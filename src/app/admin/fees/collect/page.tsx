@@ -48,8 +48,8 @@ export default function FeeCollectionPage() {
   const [refunds, setRefunds] = React.useState<RefundLedgerRow[]>([]);
   const [studentId, setStudentId] = React.useState("");
   const [mode, setMode] = React.useState<"Cash" | "UPI" | "Bank Transfer" | "Cheque" | "Card">("UPI");
-  const [amount, setAmount] = React.useState("18500");
-  const [reference, setReference] = React.useState("UTR-4099812711");
+  const [amount, setAmount] = React.useState("");
+  const [reference, setReference] = React.useState("");
   const [busy, setBusy] = React.useState(false);
 
   const [refundTarget, setRefundTarget] = React.useState<FeeTransaction | null>(null);
@@ -86,7 +86,7 @@ export default function FeeCollectionPage() {
       const defaulter = stu.find((s) => s.feeDueAmount > 0) ?? stu[0];
       if (defaulter) {
         setStudentId(defaulter.id);
-        setAmount(String(defaulter.feeDueAmount > 0 ? defaulter.feeDueAmount : 18500));
+        setAmount(defaulter.feeDueAmount > 0 ? String(defaulter.feeDueAmount) : "");
       }
     });
     return () => {
@@ -203,8 +203,8 @@ export default function FeeCollectionPage() {
                 { label: "Cheque", value: "Cheque" },
               ]}
             />
-            <Input label="Net Payable (INR)" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            <Input label="Transaction / Cheque Ref" value={reference} onChange={(e) => setReference(e.target.value)} />
+            <Input label="Net Payable (INR)" type="number" placeholder="Enter fee amount in INR" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <Input label="Transaction / Cheque Ref" placeholder="Enter UTR, cheque, or reference no." value={reference} onChange={(e) => setReference(e.target.value)} />
             <Button type="submit" variant="primary" size="lg" className="w-full" disabled={busy}>
               {busy ? "Issuing Receipt..." : "Confirm & Generate Receipt"}
             </Button>

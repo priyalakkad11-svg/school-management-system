@@ -46,12 +46,12 @@ export default function AdminTimetableBuilderPage() {
       submitLabel="Publish Timetable Slot"
       initialValues={{
         classId: classes[0]?.id ?? "",
-        sectionName: "A",
+        sectionName: "",
         dayOfWeek: "Mon",
         periodNumber: "1",
         subjectId: subjects[0]?.id ?? "",
         teacherId: teachers[0]?.id ?? "",
-        room: "Room 204",
+        room: "",
       }}
       fields={[
         {
@@ -63,7 +63,7 @@ export default function AdminTimetableBuilderPage() {
               ? classes.map((c) => ({ label: c.name ?? c.id, value: c.id }))
               : [{ label: "Loading classes...", value: "" }],
         },
-        { name: "sectionName", label: "Section", type: "text", required: true },
+        { name: "sectionName", label: "Section", type: "text", required: true, placeholder: "Enter section (e.g., A)" },
         {
           name: "dayOfWeek",
           label: "Weekday",
@@ -107,7 +107,7 @@ export default function AdminTimetableBuilderPage() {
               ? teachers.map((t) => ({ label: t.full_name ?? t.id, value: t.id }))
               : [{ label: "Loading teachers...", value: "" }],
         },
-        { name: "room", label: "Classroom / Lab", type: "text", required: true },
+        { name: "room", label: "Classroom / Lab", type: "text", required: true, placeholder: "Enter classroom / lab (e.g., Room 204)" },
       ]}
       onSubmitted={async (values) => {
         const periodNum = Number(values.periodNumber) || 1;

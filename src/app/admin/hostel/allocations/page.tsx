@@ -48,7 +48,7 @@ export default function HostelRoomAllocationPage() {
       initialValues={{
         studentId: students[0]?.id ?? "",
         roomId: rooms[0]?.id ?? "",
-        bedLabel: "Bed B",
+        bedLabel: "",
         moveInDate: new Date().toISOString().slice(0, 10),
       }}
       fields={[
@@ -76,7 +76,7 @@ export default function HostelRoomAllocationPage() {
                 }))
               : [{ label: "Loading rooms...", value: "" }],
         },
-        { name: "bedLabel", label: "Bed Label", type: "text", required: true },
+        { name: "bedLabel", label: "Bed Label", type: "text", required: true, placeholder: "Enter bed label (e.g., Bed B)" },
         { name: "moveInDate", label: "Check-in Date", type: "date", required: true },
       ]}
       onSubmitted={async (values) => {

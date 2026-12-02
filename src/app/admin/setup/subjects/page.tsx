@@ -13,11 +13,11 @@ export default function AdminSubjectsPage() {
   const [saving, setSaving] = React.useState(false);
 
   const [editingId, setEditingId] = React.useState<string | undefined>();
-  const [name, setName] = React.useState("Artificial Intelligence");
-  const [code, setCode] = React.useState("AI-417");
-  const [category, setCategory] = React.useState("Elective");
-  const [maxTheory, setMaxTheory] = React.useState("50");
-  const [maxPractical, setMaxPractical] = React.useState("50");
+  const [name, setName] = React.useState("");
+  const [code, setCode] = React.useState("");
+  const [category, setCategory] = React.useState("Core Theory");
+  const [maxTheory, setMaxTheory] = React.useState("");
+  const [maxPractical, setMaxPractical] = React.useState("");
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["setup-subjects"],
@@ -164,8 +164,8 @@ export default function AdminSubjectsPage() {
                 </Button>
               ) : null}
             </div>
-            <Input label="Subject Name" value={name} onChange={(e) => setName(e.target.value)} />
-            <Input label="Subject Code" value={code} onChange={(e) => setCode(e.target.value)} />
+            <Input label="Subject Name" placeholder="Enter subject name (e.g., Mathematics)" value={name} onChange={(e) => setName(e.target.value)} required />
+            <Input label="Subject Code" placeholder="Enter subject code (e.g., MATH-041)" value={code} onChange={(e) => setCode(e.target.value)} required />
             <Select
               label="Category"
               value={category}
@@ -180,12 +180,14 @@ export default function AdminSubjectsPage() {
               <Input
                 label="Max Theory"
                 type="number"
+                placeholder="Enter max theory (e.g., 80)"
                 value={maxTheory}
                 onChange={(e) => setMaxTheory(e.target.value)}
               />
               <Input
                 label="Max Practical"
                 type="number"
+                placeholder="Enter max practical (e.g., 20)"
                 value={maxPractical}
                 onChange={(e) => setMaxPractical(e.target.value)}
               />

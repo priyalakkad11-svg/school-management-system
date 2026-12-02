@@ -32,9 +32,9 @@ export default function AdminExamTimetablePage() {
   const [examId, setExamId] = React.useState("");
   const [classId, setClassId] = React.useState("");
   const [subjectId, setSubjectId] = React.useState("");
-  const [examDate, setExamDate] = React.useState("2026-12-20");
-  const [startTime, setStartTime] = React.useState("09:00 AM");
-  const [roomNo, setRoomNo] = React.useState("Exam Hall A");
+  const [examDate, setExamDate] = React.useState("");
+  const [startTime, setStartTime] = React.useState("");
+  const [roomNo, setRoomNo] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
   const load = React.useCallback(async () => {
@@ -185,8 +185,8 @@ export default function AdminExamTimetablePage() {
             options={subjects.map((s) => ({ label: s.name, value: s.id }))}
           />
           <Input label="Exam Date" type="date" required value={examDate} onChange={(e) => setExamDate(e.target.value)} />
-          <Input label="Start Time" required value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-          <Input label="Room / Hall" required value={roomNo} onChange={(e) => setRoomNo(e.target.value)} />
+          <Input label="Start Time" placeholder="Enter start time (e.g., 09:00 AM)" required value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+          <Input label="Room / Hall" placeholder="Enter room or hall (e.g., Exam Hall A)" required value={roomNo} onChange={(e) => setRoomNo(e.target.value)} />
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Scheduling..." : "Save Exam Date Sheet Entry"}
           </Button>

@@ -23,9 +23,9 @@ export default function AdminEventsCalendarPage() {
   const [open, setOpen] = React.useState(false);
 
   const [title, setTitle] = React.useState("");
-  const [eventDate, setEventDate] = React.useState("2026-12-20");
+  const [eventDate, setEventDate] = React.useState("");
   const [category, setCategory] = React.useState("Event");
-  const [location, setLocation] = React.useState("Main Auditorium");
+  const [location, setLocation] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
   const load = React.useCallback(async () => {
@@ -121,7 +121,7 @@ export default function AdminEventsCalendarPage() {
         <form onSubmit={handleCreate} className="flex flex-col gap-3">
           <Input
             label="Event Title"
-            placeholder="e.g., Inter-House Debate Competition"
+            placeholder="Enter event title"
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -146,6 +146,7 @@ export default function AdminEventsCalendarPage() {
           />
           <Input
             label="Venue / Location"
+            placeholder="Enter venue or location (e.g., Main Auditorium)"
             required
             value={location}
             onChange={(e) => setLocation(e.target.value)}

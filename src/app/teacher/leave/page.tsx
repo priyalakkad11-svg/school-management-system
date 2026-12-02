@@ -12,10 +12,10 @@ export default function TeacherLeavePage() {
   const { showToast } = useToast();
   const [history, setHistory] = React.useState<LeaveRequest[]>([]);
   const [leaveType, setLeaveType] = React.useState("Medical");
-  const [fromDate, setFromDate] = React.useState("2026-11-27");
-  const [toDate, setToDate] = React.useState("2026-11-28");
-  const [substitute, setSubstitute] = React.useState("Mr. Rohan Deshmukh (Math)");
-  const [reason, setReason] = React.useState("Scheduled dental surgery & recovery");
+  const [fromDate, setFromDate] = React.useState("");
+  const [toDate, setToDate] = React.useState("");
+  const [substitute, setSubstitute] = React.useState("");
+  const [reason, setReason] = React.useState("");
 
   React.useEffect(() => {
     let active = true;
@@ -79,13 +79,16 @@ export default function TeacherLeavePage() {
             />
             <Input
               label="Substitute Suggested"
+              placeholder="Enter substitute teacher name & subject"
               value={substitute}
               onChange={(e) => setSubstitute(e.target.value)}
             />
             <Textarea
               label="Reason"
+              placeholder="Enter reason for leave request"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
+              required
             />
             <Button type="submit" variant="primary" size="lg" className="w-full">
               Submit Leave Request

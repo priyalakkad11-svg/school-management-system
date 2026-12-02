@@ -14,10 +14,10 @@ export default function TransportRoutesPage() {
   const { showToast } = useToast();
   const [rows, setRows] = React.useState<TransportRoute[]>([]);
   const [open, setOpen] = React.useState(false);
-  const [routeCode, setRouteCode] = React.useState("RT-05");
-  const [name, setName] = React.useState("Hinjewadi Phase 2 Express");
-  const [stopsCsv, setStopsCsv] = React.useState("Wakad Bridge, Infosys Circle, Campus Gate");
-  const [fee, setFee] = React.useState("1800");
+  const [routeCode, setRouteCode] = React.useState("");
+  const [name, setName] = React.useState("");
+  const [stopsCsv, setStopsCsv] = React.useState("");
+  const [fee, setFee] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
   const load = React.useCallback(async () => {
@@ -115,15 +115,16 @@ export default function TransportRoutesPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Add School Bus Route">
         <form onSubmit={handleAdd} className="flex flex-col gap-3">
-          <Input label="Route Code" required value={routeCode} onChange={(e) => setRouteCode(e.target.value)} />
-          <Input label="Corridor Title" required value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label="Route Code" placeholder="Enter route code (e.g., RT-05)" required value={routeCode} onChange={(e) => setRouteCode(e.target.value)} />
+          <Input label="Corridor Title" placeholder="Enter route corridor title" required value={name} onChange={(e) => setName(e.target.value)} />
           <Input
             label="Stops (comma separated)"
+            placeholder="Enter stops (e.g., Stop 1, Stop 2, Campus Gate)"
             required
             value={stopsCsv}
             onChange={(e) => setStopsCsv(e.target.value)}
           />
-          <Input label="Monthly Fee (₹)" type="number" required value={fee} onChange={(e) => setFee(e.target.value)} />
+          <Input label="Monthly Fee (₹)" type="number" placeholder="Enter monthly fee in INR" required value={fee} onChange={(e) => setFee(e.target.value)} />
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Saving..." : "Save Bus Route"}
           </Button>

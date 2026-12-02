@@ -16,15 +16,15 @@ export default function CreateExamPage() {
       cancelHref="/admin/exams"
       submitLabel="Publish Examination"
       initialValues={{
-        name: "Annual Final Examination 2027",
+        name: "",
         type: "Summative Term",
-        classes: "Grades 1–12",
-        startDate: "2027-03-01",
-        endDate: "2027-03-18",
-        passingPct: "33",
+        classes: "",
+        startDate: "",
+        endDate: "",
+        passingPct: "",
       }}
       fields={[
-        { name: "name", label: "Examination Title", type: "text", required: true },
+        { name: "name", label: "Examination Title", type: "text", required: true, placeholder: "Enter examination title" },
         {
           name: "type",
           label: "Assessment Type",
@@ -35,8 +35,8 @@ export default function CreateExamPage() {
             { label: "Board Practical", value: "Board Practical" },
           ],
         },
-        { name: "classes", label: "Applicable Grades", type: "text", required: true },
-        { name: "passingPct", label: "Passing Threshold (%)", type: "number", required: true },
+        { name: "classes", label: "Applicable Grades", type: "text", required: true, placeholder: "Enter applicable grades (e.g., Grades 1–12)" },
+        { name: "passingPct", label: "Passing Threshold (%)", type: "number", required: true, placeholder: "Enter passing percentage (e.g., 33)" },
         { name: "startDate", label: "Start Date", type: "date", required: true },
         { name: "endDate", label: "End Date", type: "date", required: true },
       ]}

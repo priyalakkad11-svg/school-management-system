@@ -17,7 +17,7 @@ export default function AdminNonTeachingStaffPage() {
   const [isAdmin, setIsAdmin] = React.useState(false);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [name, setName] = React.useState("");
-  const [role, setRole] = React.useState("Accountant");
+  const [role, setRole] = React.useState("");
   const [dept, setDept] = React.useState("Administration");
 
   React.useEffect(() => {
@@ -93,8 +93,8 @@ export default function AdminNonTeachingStaffPage() {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Non-Teaching Staff">
         <form onSubmit={handleAdd} className="flex flex-col gap-4">
-          <Input label="Staff Full Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <Input label="Role / Designation" value={role} onChange={(e) => setRole(e.target.value)} />
+          <Input label="Staff Full Name" placeholder="Enter staff full name" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input label="Role / Designation" placeholder="Enter role or designation (e.g., Accountant)" value={role} onChange={(e) => setRole(e.target.value)} required />
           <Select
             label="Department"
             value={dept}

@@ -36,20 +36,20 @@ export default function AddStudentFormPage() {
       cancelHref="/admin/students"
       initialValues={{
         admissionNo: defaultAdmNo,
-        name: "Riya Rajesh Malhotra",
-        dob: "2012-08-12",
+        name: "",
+        dob: "",
         gender: "Female",
         classId: firstClassId,
-        sectionName: "A",
-        rollNo: "18",
-        fatherName: "Rajesh Malhotra",
-        mobile: "+91 98220 66778",
-        email: "rajesh.m@gmail.com",
-        address: "14 Palm Grove Society, Wakad, Pune",
+        sectionName: "",
+        rollNo: "",
+        fatherName: "",
+        mobile: "",
+        email: "",
+        address: "",
       }}
       fields={[
-        { name: "admissionNo", label: "Admission No", type: "text", required: true },
-        { name: "name", label: "Full Name", type: "text", required: true },
+        { name: "admissionNo", label: "Admission No", type: "text", required: true, placeholder: "Enter admission number" },
+        { name: "name", label: "Full Name", type: "text", required: true, placeholder: "Enter student full name" },
         { name: "dob", label: "Date of Birth", type: "date", required: true },
         {
           name: "gender",
@@ -70,12 +70,12 @@ export default function AddStudentFormPage() {
               ? classes.map((c) => ({ label: c.name, value: c.id }))
               : [{ label: "Default Active Class", value: "" }],
         },
-        { name: "sectionName", label: "Section", type: "text", required: true },
-        { name: "rollNo", label: "Roll No", type: "text", required: true },
-        { name: "fatherName", label: "Father / Guardian Name", type: "text", required: true },
-        { name: "mobile", label: "Guardian Mobile", type: "text", required: true },
-        { name: "email", label: "Guardian Email", type: "email", required: true },
-        { name: "address", label: "Residential Address", type: "text", colSpan: 2 },
+        { name: "sectionName", label: "Section", type: "text", required: true, placeholder: "Enter section (e.g., A)" },
+        { name: "rollNo", label: "Roll No", type: "text", required: true, placeholder: "Enter roll number" },
+        { name: "fatherName", label: "Father / Guardian Name", type: "text", required: true, placeholder: "Enter father / guardian name" },
+        { name: "mobile", label: "Guardian Mobile", type: "text", required: true, placeholder: "Enter guardian mobile number" },
+        { name: "email", label: "Guardian Email", type: "email", required: true, placeholder: "Enter guardian email address" },
+        { name: "address", label: "Residential Address", type: "text", colSpan: 2, placeholder: "Enter residential address" },
       ]}
       onSubmitted={async (values) => {
         const res = await createStudentAdmissionAction({
