@@ -270,6 +270,7 @@ function AddSubjectFormBody({
           label="Max Theory Marks"
           name="edu_subject_theory"
           type="number"
+          placeholder="Enter max theory marks"
           autoComplete="off"
           value={maxTheory}
           onChange={(e) => setMaxTheory(e.target.value)}
@@ -278,6 +279,7 @@ function AddSubjectFormBody({
           label="Max Internal Marks"
           name="edu_subject_internal"
           type="number"
+          placeholder="Enter max internal marks"
           autoComplete="off"
           value={maxPractical}
           onChange={(e) => setMaxPractical(e.target.value)}

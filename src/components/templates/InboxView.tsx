@@ -402,6 +402,7 @@ export function InboxView({
           />
           <Textarea
             label="Message"
+            placeholder="Enter your message"
             rows={4}
             required
             value={composeBody}

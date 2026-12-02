@@ -271,6 +271,7 @@ export default function PlatformSchoolDetailPage() {
               <Input
                 label="Student Count Tier"
                 type="number"
+                placeholder="Enter student tier count"
                 value={String(newTier)}
                 onChange={(e) => setNewTier(Number(e.target.value) || 100)}
               />

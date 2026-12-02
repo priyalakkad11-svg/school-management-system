@@ -128,8 +128,8 @@ export default function AdminUsersManagementPage() {
 
       <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Invite Admin / Staff User">
         <form onSubmit={handleInvite} className="flex flex-col gap-4">
-          <Input label="Full Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <Input label="Official Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input label="Full Name" placeholder="Enter full name" value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input label="Official Email" type="email" placeholder="Enter official email address" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <Select
             label="Portal Access Role"
             value={portalRole}

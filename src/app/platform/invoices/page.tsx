@@ -116,6 +116,7 @@ export default function PlatformInvoicesPage() {
             type="number"
             min={1}
             step="0.01"
+            placeholder="Enter amount (INR)"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />

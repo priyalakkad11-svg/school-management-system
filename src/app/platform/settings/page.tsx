@@ -75,15 +75,15 @@ export default function PlatformSettingsPage() {
       <Card className="p-6 flex flex-col gap-4">
         <h2 className="text-base font-bold text-ink">GSTIN &amp; SaaS Platform Configuration</h2>
         <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Input label="Platform Brand Name" value={platformName} onChange={(e) => setPlatformName(e.target.value)} />
-          <Input label="Owner Name" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
-          <Input label="Support Email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} />
-          <Input label="Legal Billing Entity" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
-          <Input label="GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} />
-          <Input label="Default GST %" type="number" value={String(gstPct)} onChange={(e) => setGstPct(Number(e.target.value) || 18)} />
-          <Input label="Default Trial Days" type="number" value={String(trialDays)} onChange={(e) => setTrialDays(Number(e.target.value) || 14)} />
-          <Input label="Default Grace Days" type="number" value={String(graceDays)} onChange={(e) => setGraceDays(Number(e.target.value) || 7)} />
-          <Input label="Registered Office Address" value={companyAddress} onChange={(e) => setCompanyAddress(e.target.value)} />
+          <Input label="Platform Brand Name" placeholder="Enter platform brand name" value={platformName} onChange={(e) => setPlatformName(e.target.value)} />
+          <Input label="Owner Name" placeholder="Enter platform owner name" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
+          <Input label="Support Email" placeholder="Enter support email" value={supportEmail} onChange={(e) => setSupportEmail(e.target.value)} />
+          <Input label="Legal Billing Entity" placeholder="Enter legal entity name" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+          <Input label="GSTIN" placeholder="Enter 15-character GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} />
+          <Input label="Default GST %" type="number" placeholder="Enter GST %" value={String(gstPct)} onChange={(e) => setGstPct(Number(e.target.value) || 18)} />
+          <Input label="Default Trial Days" type="number" placeholder="Enter trial days" value={String(trialDays)} onChange={(e) => setTrialDays(Number(e.target.value) || 14)} />
+          <Input label="Default Grace Days" type="number" placeholder="Enter grace days" value={String(graceDays)} onChange={(e) => setGraceDays(Number(e.target.value) || 7)} />
+          <Input label="Registered Office Address" placeholder="Enter registered office address" value={companyAddress} onChange={(e) => setCompanyAddress(e.target.value)} />
           <div className="md:col-span-3">
             <Button type="submit">Save Platform Configuration</Button>
           </div>

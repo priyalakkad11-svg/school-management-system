@@ -80,7 +80,13 @@ export default function AdminNoticeBoardPage() {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Publish New Notice">
         <form onSubmit={handlePublish} className="flex flex-col gap-4">
-          <Input label="Notice Headline" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input
+            label="Notice Headline"
+            placeholder="Enter notice headline"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+          />
           <Select
             label="Target Audience"
             value={audience}
@@ -93,6 +99,7 @@ export default function AdminNoticeBoardPage() {
           />
           <Textarea
             label="Circular Details"
+            placeholder="Enter circular details and announcements"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />

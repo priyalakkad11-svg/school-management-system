@@ -359,6 +359,7 @@ export default function CreateSchoolWizardPage() {
                 label="Committed Student Count"
                 type="number"
                 min={10}
+                placeholder="Enter student count"
                 value={String(studentCountTier)}
                 onChange={(e) => setStudentCountTier(Number(e.target.value) || 100)}
               />

@@ -146,6 +146,7 @@ export default function PlatformPlansPage() {
               label="Students"
               type="number"
               min={10}
+              placeholder="Enter student count"
               value={String(calcStudents)}
               onChange={(e) => setCalcStudents(Number(e.target.value) || 50)}
             />
@@ -194,6 +195,7 @@ export default function PlatformPlansPage() {
             <Input
               label="Value"
               type="number"
+              placeholder="Enter discount value"
               value={String(discountValue)}
               onChange={(e) => setDiscountValue(Number(e.target.value) || 0)}
             />

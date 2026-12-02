@@ -363,6 +363,7 @@ export default function FeeCollectionPage() {
               type="number"
               min={1}
               max={Math.max(1, refundTarget.netPaid - (refundedByReceipt.get(refundTarget.id) ?? 0))}
+              placeholder="Enter refund amount (INR)"
               value={refundAmount}
               onChange={(e) => setRefundAmount(e.target.value)}
               required

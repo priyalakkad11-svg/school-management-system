@@ -77,11 +77,13 @@ export default function BackupSystemSettingsPage() {
             />
             <Input
               label="Snapshot Retention Policy"
+              placeholder="Enter retention policy (e.g., 90 Days Encrypted)"
               value={retention}
               onChange={(e) => setRetention(e.target.value)}
             />
             <Input
               label="SMS / WhatsApp Gateway"
+              placeholder="Enter SMS/WhatsApp provider"
               value={smsProvider}
               onChange={(e) => setSmsProvider(e.target.value)}
             />

@@ -285,6 +285,7 @@ export default function ParentFeesPage() {
             <Input
               label="Amount to Pay (₹)"
               type="number"
+              placeholder="Enter amount to pay (INR)"
               value={payAmount}
               onChange={(e) => setPayAmount(e.target.value)}
             />

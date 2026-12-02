@@ -104,11 +104,11 @@ function SchoolProfileForm({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Input label="School Name" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} />
-        <Input label="Affiliation / Board Code" value={boardCode} onChange={(e) => setBoardCode(e.target.value)} />
-        <Input label="Principal Name" value={principal} onChange={(e) => setPrincipal(e.target.value)} />
-        <Input label="Official Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Input label="Campus Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <Input label="School Name" placeholder="Enter school name" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} />
+        <Input label="Affiliation / Board Code" placeholder="Enter board affiliation code" value={boardCode} onChange={(e) => setBoardCode(e.target.value)} />
+        <Input label="Principal Name" placeholder="Enter principal name" value={principal} onChange={(e) => setPrincipal(e.target.value)} />
+        <Input label="Official Email" type="email" placeholder="Enter official email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Input label="Campus Phone" placeholder="Enter campus phone number" value={phone} onChange={(e) => setPhone(e.target.value)} />
         <Select
           label="Timezone & Currency"
           value={timezone}
@@ -119,7 +119,7 @@ function SchoolProfileForm({
           ]}
         />
         <div className="md:col-span-2">
-          <Input label="Campus Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+          <Input label="Campus Address" placeholder="Enter campus address" value={address} onChange={(e) => setAddress(e.target.value)} />
         </div>
         <Select
           label="Grading Mode"

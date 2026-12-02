@@ -10,11 +10,9 @@ export default function AdmissionApplicationReviewPage() {
   const { showToast } = useToast();
   const [enquiryId, setEnquiryId] = React.useState<string | null>(null);
   const [decision, setDecision] = React.useState<"Pending Review" | "Approved" | "Test Scheduled" | "Rejected">("Pending Review");
-  const [score, setScore] = React.useState("88 / 100 (Math + English)");
+  const [score, setScore] = React.useState("");
   const [panelStatus, setPanelStatus] = React.useState("Recommended by Principal");
-  const [remarks, setRemarks] = React.useState(
-    "Strong academic background; sibling discount eligible.",
-  );
+  const [remarks, setRemarks] = React.useState("");
 
   React.useEffect(() => {
     let active = true;
@@ -117,6 +115,7 @@ export default function AdmissionApplicationReviewPage() {
           <h2 className="text-lg font-bold text-ink">Admission Committee Review</h2>
           <Input
             label="Entrance Assessment Score"
+            placeholder="Enter assessment score (e.g., 88 / 100)"
             value={score}
             onChange={(e) => setScore(e.target.value)}
           />
@@ -131,6 +130,7 @@ export default function AdmissionApplicationReviewPage() {
           />
           <Textarea
             label="Committee Remarks"
+            placeholder="Enter admission committee remarks"
             value={remarks}
             onChange={(e) => setRemarks(e.target.value)}
           />

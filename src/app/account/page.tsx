@@ -106,6 +106,7 @@ export default function AccountSettingsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Full Name"
+                placeholder="Enter full name"
                 value={fullName}
                 onChange={(e) => setFullNameOverride(e.target.value)}
               />
@@ -117,6 +118,7 @@ export default function AccountSettingsPage() {
               />
               <Input
                 label="Phone Number"
+                placeholder="Enter phone number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />

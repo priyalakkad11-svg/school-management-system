@@ -254,6 +254,7 @@ export default function PayrollSalaryListPage() {
               type="number"
               min={15}
               max={31}
+              placeholder="Enter working days (e.g., 26)"
               required
               value={workingDays}
               onChange={(e) => setWorkingDays(e.target.value)}
