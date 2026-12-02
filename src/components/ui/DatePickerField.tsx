@@ -2,7 +2,7 @@
 
 import React from "react";
 import { createPortal } from "react-dom";
-import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
@@ -141,8 +141,8 @@ export function DatePickerField({
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const popWidth = 296;
-    const popHeight = 336;
+    const popWidth = 312;
+    const popHeight = 372;
     const left = Math.min(Math.max(8, rect.left), window.innerWidth - popWidth - 8);
     const spaceBelow = window.innerHeight - rect.bottom;
     const top =
@@ -283,64 +283,76 @@ export function DatePickerField({
               role="dialog"
               aria-label="Choose date"
               style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
-              className="fixed z-[80] w-[296px] rounded-xl border border-line bg-surface p-3.5 shadow-modal select-none"
+              className="fixed z-[80] w-[312px] rounded-xl border border-line bg-surface p-4 shadow-modal select-none"
             >
-              <div className="flex items-center justify-between gap-1.5 pb-3">
+              <div className="flex items-center justify-between gap-2 pb-3.5 mb-2.5 border-b border-line">
                 <button
                   type="button"
                   aria-label="Previous month"
                   onClick={() => stepMonth(-1)}
-                  className="w-8 h-8 rounded-lg border border-line bg-subtle/60 hover:bg-brand-soft hover:text-brand text-ink-secondary inline-flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 shrink-0 rounded-lg border border-line bg-subtle/60 hover:bg-brand-soft hover:text-brand text-ink-secondary inline-flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
 
-                <div className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Month"
-                    value={viewMonth}
-                    onChange={(e) => setViewMonth(Number(e.target.value))}
-                    className="h-8 rounded-lg border border-line bg-subtle/60 px-2 text-xs font-semibold text-ink hover:border-brand/50 focus:outline-none cursor-pointer"
-                  >
-                    {MONTHS.map((mName, idx) => (
-                      <option key={mName} value={idx}>
-                        {mName.slice(0, 3)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Year"
-                    value={viewYear}
-                    onChange={(e) => setViewYear(Number(e.target.value))}
-                    className="h-8 rounded-lg border border-line bg-subtle/60 px-2 text-xs font-semibold text-ink hover:border-brand/50 focus:outline-none cursor-pointer"
-                  >
-                    {years.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex flex-1 items-center gap-2 min-w-0">
+                  <div className="relative flex-1 min-w-0">
+                    <select
+                      aria-label="Month"
+                      value={viewMonth}
+                      onChange={(e) => setViewMonth(Number(e.target.value))}
+                      className="appearance-none h-8 w-full rounded-lg border border-line bg-subtle/60 pl-3 pr-7 text-xs font-semibold text-ink hover:border-brand/50 focus:outline-none focus:ring-2 focus:ring-brand/20 cursor-pointer"
+                    >
+                      {MONTHS.map((mName, idx) => (
+                        <option key={mName} value={idx}>
+                          {mName.slice(0, 3)}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className="w-3.5 h-3.5 text-ink-secondary pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div className="relative flex-1 min-w-0">
+                    <select
+                      aria-label="Year"
+                      value={viewYear}
+                      onChange={(e) => setViewYear(Number(e.target.value))}
+                      className="appearance-none h-8 w-full rounded-lg border border-line bg-subtle/60 pl-3 pr-7 text-xs font-semibold text-ink hover:border-brand/50 focus:outline-none focus:ring-2 focus:ring-brand/20 cursor-pointer"
+                    >
+                      {years.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className="w-3.5 h-3.5 text-ink-secondary pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
 
                 <button
                   type="button"
                   aria-label="Next month"
                   onClick={() => stepMonth(1)}
-                  className="w-8 h-8 rounded-lg border border-line bg-subtle/60 hover:bg-brand-soft hover:text-brand text-ink-secondary inline-flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 shrink-0 rounded-lg border border-line bg-subtle/60 hover:bg-brand-soft hover:text-brand text-ink-secondary inline-flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-7 gap-1 pb-1.5 text-center">
+              <div className="grid grid-cols-7 gap-1.5 pb-2 text-center">
                 {WEEKDAYS.map((wd) => (
-                  <span key={wd} className="text-[11px] font-semibold text-ink-muted py-1">
+                  <span key={wd} className="text-[11px] font-semibold text-ink-muted py-0.5">
                     {wd}
                   </span>
                 ))}
               </div>
 
-              <div className="grid grid-cols-7 gap-1">
+              <div className="grid grid-cols-7 gap-1.5">
                 {cells.map((cell) => {
                   const isSelected = cell.iso === isoValue;
                   const isToday = cell.iso === todayIso;
@@ -371,7 +383,7 @@ export function DatePickerField({
                 })}
               </div>
 
-              <div className="flex items-center justify-between pt-3 mt-2 border-t border-line">
+              <div className="flex items-center justify-between pt-3.5 mt-3 border-t border-line">
                 {!required ? (
                   <button
                     type="button"
