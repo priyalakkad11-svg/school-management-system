@@ -12,6 +12,10 @@ import {
   setStoredActiveChildId,
 } from "@/lib/active-child";
 import { listPortalAcademicDataAction, payPortalFeeAction } from "@/app/actions/academics-finance.actions";
+import { listPortalFeeDemandsAction } from "@/app/actions/partb-billing-payroll.actions";
+
+type AcademicPayload = NonNullable<Awaited<ReturnType<typeof listPortalAcademicDataAction>>["data"]>;
+type PortalDemand = NonNullable<Awaited<ReturnType<typeof listPortalFeeDemandsAction>>["data"]>[number];
 
 interface ParentFeeRow {
   id: string;
@@ -40,7 +44,11 @@ export default function ParentFeesPage() {
   }, []);
 
   const applyLedgerData = React.useCallback(
-    (data: NonNullable<Awaited<ReturnType<typeof listPortalAcademicDataAction>>["data"]>, preferredStudentId?: string) => {
+    (
+      data: AcademicPayload,
+      demands: PortalDemand[],
+      preferredStudentId?: string,
+    ) => {
       const cOpts = data.students.map((s) => ({
         label: formatWardOptionLabel(s),
         value: s.id,
@@ -48,17 +56,47 @@ export default function ParentFeesPage() {
       const wardLabelMap = new Map(cOpts.map((c) => [c.value, c.label]));
       setChildOptions(cOpts);
 
-      const dueRows: ParentFeeRow[] = data.students
-        .filter((s) => Number(s.fee_balance_inr ?? 0) > 0)
-        .map((s) => ({
-          id: `due-${s.id}`,
-          studentId: s.id,
-          child: wardLabelMap.get(s.id) ?? formatWardOptionLabel(s),
-          head: "Outstanding Tuition Balance",
-          due: "Current Term",
-          amountInr: Number(s.fee_balance_inr),
-          status: "Due",
-        }));
+      const pendingDemands: ParentFeeRow[] = demands
+        .filter((d) => d.status !== "Paid")
+        .map((d) => {
+          const fsObj = Array.isArray(d.fee_structures) ? d.fee_structures[0] : d.fee_structures;
+          const headObj = fsObj?.fee_heads
+            ? Array.isArray(fsObj.fee_heads)
+              ? fsObj.fee_heads[0]
+              : fsObj.fee_heads
+            : null;
+          const disc = Number(d.concession_inr ?? 0);
+          const late = Number(d.late_fee_inr ?? 0);
+          const note =
+            disc > 0 || late > 0
+              ? ` (${[disc > 0 ? `Waiver -₹${disc}` : "", late > 0 ? `Late +₹${late}` : ""].filter(Boolean).join(", ")})`
+              : "";
+          return {
+            id: `dem-${d.id}`,
+            studentId: d.student_id,
+            child: wardLabelMap.get(d.student_id) ?? "Student",
+            head: `${headObj?.name ?? "Fee Demand"} — ${d.billing_period}${note}`,
+            due: `Due ${d.due_date}`,
+            amountInr: Number(d.net_demand_inr),
+            status: "Due",
+          };
+        });
+
+      const studentWithPendingDemand = new Set(pendingDemands.map((d) => d.studentId));
+      const dueRows: ParentFeeRow[] = [
+        ...pendingDemands,
+        ...data.students
+          .filter((s) => Number(s.fee_balance_inr ?? 0) > 0 && !studentWithPendingDemand.has(s.id))
+          .map((s) => ({
+            id: `due-${s.id}`,
+            studentId: s.id,
+            child: wardLabelMap.get(s.id) ?? formatWardOptionLabel(s),
+            head: "Outstanding Tuition Balance",
+            due: "Current Term",
+            amountInr: Number(s.fee_balance_inr),
+            status: "Due" as const,
+          })),
+      ];
 
       const paidRows: ParentFeeRow[] = data.receipts.map((r) => {
         const stu = Array.isArray(r.students) ? r.students[0] : r.students;
@@ -82,7 +120,12 @@ export default function ParentFeesPage() {
       );
       if (activeId) {
         setSelectedStudentId(activeId);
-        syncCheckoutAmount(allRows, activeId);
+        const bal = data.students.find((s) => s.id === activeId)?.fee_balance_inr;
+        if (Number(bal ?? 0) > 0) {
+          setPayAmount(String(Number(bal)));
+        } else {
+          syncCheckoutAmount(allRows, activeId);
+        }
       }
     },
     [syncCheckoutAmount],
@@ -90,19 +133,24 @@ export default function ParentFeesPage() {
 
   const loadLedger = React.useCallback(
     async (preferredStudentId?: string) => {
-      const res = await listPortalAcademicDataAction();
+      const [res, demRes] = await Promise.all([
+        listPortalAcademicDataAction(),
+        listPortalFeeDemandsAction(),
+      ]);
       if (!res.ok || !res.data) return;
-      applyLedgerData(res.data, preferredStudentId);
+      applyLedgerData(res.data, demRes.ok && demRes.data ? demRes.data : [], preferredStudentId);
     },
     [applyLedgerData],
   );
 
   React.useEffect(() => {
     let active = true;
-    void listPortalAcademicDataAction().then((res) => {
-      if (!active || !res.ok || !res.data) return;
-      applyLedgerData(res.data);
-    });
+    void Promise.all([listPortalAcademicDataAction(), listPortalFeeDemandsAction()]).then(
+      ([res, demRes]) => {
+        if (!active || !res.ok || !res.data) return;
+        applyLedgerData(res.data, demRes.ok && demRes.data ? demRes.data : []);
+      },
+    );
     const onChildChanged = (ev: Event) => {
       const nextId = (ev as CustomEvent<string>).detail;
       if (!nextId) return;

@@ -269,8 +269,10 @@ export async function getLivePayrollAction(): Promise<PayrollRecord[]> {
       const hra = Math.round(gross * 0.2);
       const allowance = Math.max(0, gross - basic - hra);
       const totalDeductions = Number(p.deductions_inr);
-      const pt = totalDeductions >= 200 ? 200 : 0;
-      const pf = Math.max(0, totalDeductions - pt);
+      const lopDeduction = Number(p.lop_deduction_inr ?? 0);
+      const statutoryDeductions = Math.max(0, totalDeductions - lopDeduction);
+      const pt = statutoryDeductions >= 200 ? 200 : 0;
+      const pf = Math.max(0, statutoryDeductions - pt);
       return {
         id: p.id,
         empId: sm?.employee_code ?? "EMP",
@@ -283,6 +285,9 @@ export async function getLivePayrollAction(): Promise<PayrollRecord[]> {
         pf,
         tds: 0,
         pt,
+        lopDays: Number(p.lop_days ?? 0),
+        lopDeduction,
+        workingDays: Number(p.working_days ?? 26),
         netPay: Number(p.net_inr),
         bankRef: `SAL-${p.id.slice(0, 6).toUpperCase()}`,
         status: p.status === "Paid" || p.status === "Processed" ? "Processed" : "Pending",

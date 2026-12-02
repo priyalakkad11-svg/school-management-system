@@ -176,6 +176,9 @@ export interface PayrollRecord {
   pf: number;
   tds: number;
   pt: number;
+  lopDays?: number;
+  lopDeduction?: number;
+  workingDays?: number;
   netPay: number;
   bankRef: string;
   status: "Processed" | "Pending";

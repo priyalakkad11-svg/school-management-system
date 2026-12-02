@@ -5,6 +5,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Button, Card, StatCard, StatusBadge } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/overlays";
 import { listPortalAcademicDataAction, payPortalFeeAction } from "@/app/actions/academics-finance.actions";
+import { listPortalFeeDemandsAction } from "@/app/actions/partb-billing-payroll.actions";
 
 interface FeeRow {
   id: string;
@@ -14,6 +15,64 @@ interface FeeRow {
   mode: string;
   status: "Paid" | "Due Soon";
   receipt: string;
+  meta?: string;
+}
+
+type AcademicPayload = NonNullable<
+  Awaited<ReturnType<typeof listPortalAcademicDataAction>>["data"]
+>;
+type DemandRow = NonNullable<
+  Awaited<ReturnType<typeof listPortalFeeDemandsAction>>["data"]
+>[number];
+
+function buildStudentFeeRows(data: AcademicPayload, demands: DemandRow[]): FeeRow[] {
+  const stu = data.students[0];
+  const demandRows: FeeRow[] = demands.map((d) => {
+    const fsObj = Array.isArray(d.fee_structures) ? d.fee_structures[0] : d.fee_structures;
+    const headObj = fsObj?.fee_heads
+      ? Array.isArray(fsObj.fee_heads)
+        ? fsObj.fee_heads[0]
+        : fsObj.fee_heads
+      : null;
+    const concession = Number(d.concession_inr ?? 0);
+    const late = Number(d.late_fee_inr ?? 0);
+    const parts: string[] = [];
+    if (concession > 0) parts.push(`Waiver -₹${concession.toLocaleString("en-IN")}`);
+    if (late > 0) parts.push(`Late +₹${late.toLocaleString("en-IN")}`);
+    return {
+      id: `demand-${d.id}`,
+      title: `${headObj?.name ?? "Fee Demand"} (${d.billing_period})`,
+      date: `Due ${d.due_date}`,
+      amountInr: Number(d.net_demand_inr),
+      mode: parts.length > 0 ? parts.join(" • ") : "Standard Demand",
+      status: d.status === "Paid" ? "Paid" : "Due Soon",
+      receipt: d.status === "Paid" ? "Settled" : "Pay Online Now",
+    };
+  });
+
+  const receiptRows: FeeRow[] = data.receipts.map((r) => ({
+    id: r.id,
+    title: `Fee Receipt ${r.receipt_number}`,
+    date: new Date(r.paid_at).toLocaleDateString("en-IN"),
+    amountInr: Number(r.amount_inr),
+    mode: r.payment_mode,
+    status: "Paid",
+    receipt: r.receipt_number,
+  }));
+
+  if (stu && Number(stu.fee_balance_inr ?? 0) > 0 && !demandRows.some((d) => d.status === "Due Soon")) {
+    receiptRows.unshift({
+      id: "current-due",
+      title: "Current Term Tuition Balance",
+      date: "Current Term",
+      amountInr: Number(stu.fee_balance_inr),
+      mode: "—",
+      status: "Due Soon",
+      receipt: "Pay Online Now",
+    });
+  }
+
+  return [...demandRows.filter((d) => d.status === "Due Soon"), ...receiptRows, ...demandRows.filter((d) => d.status === "Paid")];
 }
 
 export default function StudentFeesPage() {
@@ -24,67 +83,32 @@ export default function StudentFeesPage() {
   const [paying, setPaying] = React.useState(false);
 
   const loadData = React.useCallback(async () => {
-    const res = await listPortalAcademicDataAction();
+    const [res, demRes] = await Promise.all([
+      listPortalAcademicDataAction(),
+      listPortalFeeDemandsAction(),
+    ]);
     if (!res.ok || !res.data) return;
     const stu = res.data.students[0];
     if (stu) {
       setStudentId(stu.id);
       setBalanceDue(Number(stu.fee_balance_inr ?? 0));
     }
-    const receipts: FeeRow[] = res.data.receipts.map((r) => ({
-      id: r.id,
-      title: `Fee Receipt ${r.receipt_number}`,
-      date: new Date(r.paid_at).toLocaleDateString("en-IN"),
-      amountInr: Number(r.amount_inr),
-      mode: r.payment_mode,
-      status: "Paid",
-      receipt: r.receipt_number,
-    }));
-    if (stu && Number(stu.fee_balance_inr ?? 0) > 0) {
-      receipts.unshift({
-        id: "current-due",
-        title: "Current Term Tuition Balance",
-        date: "Current Term",
-        amountInr: Number(stu.fee_balance_inr),
-        mode: "—",
-        status: "Due Soon",
-        receipt: "Pay Online Now",
-      });
-    }
-    setRows(receipts);
+    setRows(buildStudentFeeRows(res.data, demRes.ok && demRes.data ? demRes.data : []));
   }, []);
 
   React.useEffect(() => {
     let active = true;
-    void listPortalAcademicDataAction().then((res) => {
-      if (!active || !res.ok || !res.data) return;
-      const stu = res.data.students[0];
-      if (stu) {
-        setStudentId(stu.id);
-        setBalanceDue(Number(stu.fee_balance_inr ?? 0));
-      }
-      const receipts: FeeRow[] = res.data.receipts.map((r) => ({
-        id: r.id,
-        title: `Fee Receipt ${r.receipt_number}`,
-        date: new Date(r.paid_at).toLocaleDateString("en-IN"),
-        amountInr: Number(r.amount_inr),
-        mode: r.payment_mode,
-        status: "Paid",
-        receipt: r.receipt_number,
-      }));
-      if (stu && Number(stu.fee_balance_inr ?? 0) > 0) {
-        receipts.unshift({
-          id: "current-due",
-          title: "Current Term Tuition Balance",
-          date: "Current Term",
-          amountInr: Number(stu.fee_balance_inr),
-          mode: "—",
-          status: "Due Soon",
-          receipt: "Pay Online Now",
-        });
-      }
-      setRows(receipts);
-    });
+    void Promise.all([listPortalAcademicDataAction(), listPortalFeeDemandsAction()]).then(
+      ([res, demRes]) => {
+        if (!active || !res.ok || !res.data) return;
+        const stu = res.data.students[0];
+        if (stu) {
+          setStudentId(stu.id);
+          setBalanceDue(Number(stu.fee_balance_inr ?? 0));
+        }
+        setRows(buildStudentFeeRows(res.data, demRes.ok && demRes.data ? demRes.data : []));
+      },
+    );
     return () => {
       active = false;
     };
@@ -110,20 +134,21 @@ export default function StudentFeesPage() {
     await loadData();
   };
 
-  const paidTotal = rows.filter((r) => r.status === "Paid").reduce((sum, r) => sum + r.amountInr, 0);
+  const paidReceipts = rows.filter((r) => r.status === "Paid" && !r.id.startsWith("demand-"));
+  const paidTotal = paidReceipts.reduce((sum, r) => sum + r.amountInr, 0);
 
   return (
     <AppShell
       role="student"
       title="Fees Due & Online Payment"
-      subtitle="Annual tuition breakdown, scholarship credit, and downloadable fee receipts"
+      subtitle="Itemized fee demands, concessions, late-fee breakdown, and gapless fee receipts"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard title="Total Fee Billed" value={`₹${(paidTotal + balanceDue).toLocaleString("en-IN")}`} delta="Current Academic Year" />
         <StatCard
           title="Paid to Date"
           value={`₹${paidTotal.toLocaleString("en-IN")}`}
-          delta={`${rows.filter((r) => r.status === "Paid").length} receipts issued`}
+          delta={`${paidReceipts.length} receipts issued`}
         />
         <StatCard
           title="Current Balance Due"
@@ -136,7 +161,7 @@ export default function StudentFeesPage() {
 
       <Card className="p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ink">Fee Schedule &amp; Payment History</h2>
+          <h2 className="text-base font-bold text-ink">Fee Demands &amp; Payment History</h2>
           <span className="text-xs text-ink-muted">{rows.length} entries</span>
         </div>
 
@@ -144,12 +169,12 @@ export default function StudentFeesPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-subtle border-b border-line">
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Installment / Receipt</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Demand / Receipt</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Date</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Amount</th>
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Payment Mode</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Mode / Notes</th>
                 <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Status</th>
-                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Receipt</th>
+                <th className="py-2.5 px-4 text-xs font-semibold text-ink-secondary">Action / Ref</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -195,4 +220,3 @@ export default function StudentFeesPage() {
     </AppShell>
   );
 }
-

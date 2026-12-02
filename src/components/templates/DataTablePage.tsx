@@ -376,8 +376,11 @@ export function DataTablePage<T extends { id: string }>({
                 size="sm"
                 variant="primary"
                 onClick={() => {
-                  onBulkAction?.(selectedIds);
-                  showToast(`${bulkActionLabel} applied to ${selectedIds.length} record(s)`);
+                  if (onBulkAction) {
+                    onBulkAction(selectedIds);
+                  } else {
+                    showToast(`${bulkActionLabel} applied to ${selectedIds.length} record(s)`);
+                  }
                   setSelectedIds([]);
                 }}
               >

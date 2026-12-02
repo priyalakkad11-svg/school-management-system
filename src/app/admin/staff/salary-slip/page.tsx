@@ -1,30 +1,47 @@
 import { PrintView } from "@/components/templates/PrintView";
 import { StatusBadge } from "@/components/ui/primitives";
 import { StaffService } from "@/services/school.service";
+import { getTenantSession } from "@/lib/tenant-context";
 import { formatInr } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function SalarySlipPrintPage() {
-  const payroll = await StaffService.listPayroll();
-  const slip = payroll[0] ?? {
-    id: "pending",
-    empId: "TCH-042",
-    name: "Mrs. Kavita Nair",
-    designation: "Senior PGT Mathematics",
-    month: "November 2026",
-    basic: 48000,
-    hra: 12000,
-    allowance: 8000,
-    pf: 4500,
-    tds: 0,
-    pt: 200,
-    netPay: 63300,
-    bankRef: "SAL-PENDING",
-    status: "Pending",
-  };
+export default async function SalarySlipPrintPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ id?: string; empId?: string }>;
+}) {
+  const { id, empId } = await searchParams;
+  const [ctx, payroll] = await Promise.all([getTenantSession(), StaffService.listPayroll()]);
+
+  const slip =
+    (id
+      ? payroll.find((s) => s.id === id)
+      : empId
+        ? payroll.find((s) => s.empId === empId)
+        : undefined) ??
+    payroll[0] ?? {
+      id: "pending",
+      empId: "TCH-042",
+      name: "Staff Member",
+      designation: "Faculty / Staff",
+      month: "Current Month",
+      basic: 0,
+      hra: 0,
+      allowance: 0,
+      pf: 0,
+      tds: 0,
+      pt: 0,
+      lopDays: 0,
+      lopDeduction: 0,
+      netPay: 0,
+      bankRef: "SAL-PENDING",
+      status: "Pending" as const,
+    };
+
   const gross = slip.basic + slip.hra + slip.allowance;
-  const totalDeduct = slip.pf + slip.tds + slip.pt;
+  const lopDed = slip.lopDeduction ?? 0;
+  const totalDeduct = slip.pf + slip.tds + slip.pt + lopDed;
 
   return (
     <PrintView
@@ -32,6 +49,7 @@ export default async function SalarySlipPrintPage() {
       title="Employee Salary Slip"
       subtitle={`Pay Period: ${slip.month} • Ref: ${slip.bankRef}`}
       documentHeading={`OFFICIAL PAYSLIP — ${slip.month.toUpperCase()}`}
+      documentSubheading={`${ctx?.schoolName ?? "EduCore School"} • Monthly Payroll Statement`}
       backHref="/admin/staff/payroll"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-b border-line pb-4">
@@ -41,10 +59,12 @@ export default async function SalarySlipPrintPage() {
           <div className="text-xs text-ink-secondary pt-0.5">{slip.designation}</div>
         </div>
         <div className="sm:text-right">
-          <div className="text-ink-secondary">Bank Disbursement</div>
-          <div className="font-bold text-ink">HDFC •••• 4910 • {slip.bankRef}</div>
+          <div className="text-ink-secondary">Disbursement Reference</div>
+          <div className="font-bold text-ink">{slip.bankRef}</div>
           <div className="pt-1">
-            <StatusBadge tone="success">{slip.status}</StatusBadge>
+            <StatusBadge tone={slip.status === "Processed" ? "success" : "warning"}>
+              {slip.status}
+            </StatusBadge>
           </div>
         </div>
       </div>
@@ -65,6 +85,10 @@ export default async function SalarySlipPrintPage() {
           <div className="flex justify-between"><span>Provident Fund (PF)</span><span className="font-semibold">{formatInr(slip.pf)}</span></div>
           <div className="flex justify-between"><span>Income Tax (TDS)</span><span className="font-semibold">{formatInr(slip.tds)}</span></div>
           <div className="flex justify-between"><span>Professional Tax (PT)</span><span className="font-semibold">{formatInr(slip.pt)}</span></div>
+          <div className="flex justify-between text-danger">
+            <span>Loss of Pay ({slip.lopDays ?? 0} day{(slip.lopDays ?? 0) === 1 ? "" : "s"})</span>
+            <span className="font-semibold">{formatInr(lopDed)}</span>
+          </div>
           <div className="flex justify-between pt-2 border-t border-line font-bold text-ink">
             <span>Total Deductions</span><span>{formatInr(totalDeduct)}</span>
           </div>
@@ -78,4 +102,3 @@ export default async function SalarySlipPrintPage() {
     </PrintView>
   );
 }
-

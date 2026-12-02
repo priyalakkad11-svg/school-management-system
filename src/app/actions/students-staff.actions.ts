@@ -453,29 +453,97 @@ export async function applyTeacherLeaveAction(params: {
   return { ok: true };
 }
 
-export async function runMonthlyPayrollAction(monthLabel: string): Promise<ActionResult<{ processed: number }>> {
+function inferYearMonth(label: string, overrideYm?: string): string {
+  if (overrideYm && /^\d{4}-\d{2}$/.test(overrideYm)) return overrideYm;
+  const isoMatch = label.match(/(\d{4})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}`;
+  const months: Record<string, string> = {
+    january: "01", jan: "01",
+    february: "02", feb: "02",
+    march: "03", mar: "03",
+    april: "04", apr: "04",
+    may: "05",
+    june: "06", jun: "06",
+    july: "07", jul: "07",
+    august: "08", aug: "08",
+    september: "09", sep: "09", sept: "09",
+    october: "10", oct: "10",
+    november: "11", nov: "11",
+    december: "12", dec: "12",
+  };
+  const lower = label.toLowerCase();
+  const yearMatch = lower.match(/\b(20\d{2})\b/);
+  const year = yearMatch?.[1] ?? new Date().toISOString().slice(0, 4);
+  for (const [name, num] of Object.entries(months)) {
+    if (lower.includes(name)) return `${year}-${num}`;
+  }
+  return new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 7);
+}
+
+export async function runMonthlyPayrollAction(
+  input: string | { monthLabel: string; yearMonth?: string; workingDays?: number },
+): Promise<ActionResult<{ processed: number; totalNetInr: number; totalLopInr: number; totalLopDays: number }>> {
   const auth = await requireTenantWrite("admin_only");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
 
-  const { data: members } = await auth.admin
-    .from("staff_members")
-    .select("*")
-    .eq("school_id", auth.ctx.schoolId)
-    .is("deleted_at", null)
-    .eq("status", "Active");
+  const monthLabel = (typeof input === "string" ? input : input.monthLabel).trim();
+  const workingDays = Math.min(31, Math.max(15, Math.round(typeof input === "string" ? 26 : input.workingDays ?? 26)));
+  const yearMonth = inferYearMonth(monthLabel, typeof input === "string" ? undefined : input.yearMonth);
+
+  const [{ data: members }, { data: staffAtt }, { data: holidays }] = await Promise.all([
+    auth.admin
+      .from("staff_members")
+      .select("*")
+      .eq("school_id", auth.ctx.schoolId)
+      .is("deleted_at", null)
+      .eq("status", "Active"),
+    auth.admin
+      .from("staff_attendance")
+      .select("staff_id, attendance_date, status")
+      .eq("school_id", auth.ctx.schoolId)
+      .gte("attendance_date", `${yearMonth}-01`)
+      .lte("attendance_date", `${yearMonth}-31`),
+    auth.admin
+      .from("school_holidays")
+      .select("title, holiday_date, end_date, category")
+      .eq("school_id", auth.ctx.schoolId),
+  ]);
 
   if (!members || members.length === 0) return { ok: false, error: "No active staff members." };
 
+  const lopByStaff = new Map<string, number>();
+  for (const row of staffAtt ?? []) {
+    if (findMatchingHoliday(holidays ?? [], row.attendance_date)) continue;
+    const add = row.status === "Absent" ? 1 : row.status === "Half Day" ? 0.5 : 0;
+    if (add > 0) {
+      lopByStaff.set(row.staff_id, (lopByStaff.get(row.staff_id) ?? 0) + add);
+    }
+  }
+
+  let totalNetInr = 0;
+  let totalLopInr = 0;
+  let totalLopDays = 0;
+
   const payload = members.map((m) => {
     const gross = Number(m.base_salary_inr) + Number(m.allowances_inr);
-    const ded = Number(m.deductions_inr);
+    const baseDed = Number(m.deductions_inr);
+    const lopDays = lopByStaff.get(m.id) ?? 0;
+    const lopDeduction = lopDays > 0 ? Math.min(gross, Math.round((gross / workingDays) * lopDays)) : 0;
+    const totalDed = baseDed + lopDeduction;
+    const netInr = Math.max(0, gross - totalDed);
+    totalNetInr += netInr;
+    totalLopInr += lopDeduction;
+    totalLopDays += lopDays;
     return {
       school_id: auth.ctx!.schoolId,
       staff_id: m.id,
       month_label: monthLabel,
       gross_inr: gross,
-      deductions_inr: ded,
-      net_inr: Math.max(0, gross - ded),
+      deductions_inr: totalDed,
+      lop_days: lopDays,
+      lop_deduction_inr: lopDeduction,
+      working_days: workingDays,
+      net_inr: netInr,
       status: "Paid",
       paid_at: new Date().toISOString(),
     };
@@ -488,7 +556,7 @@ export async function runMonthlyPayrollAction(monthLabel: string): Promise<Actio
 
   revalidatePath("/admin/staff/payroll");
   revalidatePath("/admin/staff/salary-slip");
-  return { ok: true, data: { processed: payload.length } };
+  return { ok: true, data: { processed: payload.length, totalNetInr, totalLopInr, totalLopDays } };
 }
 
 export async function listPayrollSlipsAction() {

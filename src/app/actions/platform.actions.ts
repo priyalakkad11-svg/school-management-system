@@ -1193,7 +1193,7 @@ export async function upsertSaasPlanAction(
     max_staff: d.maxStaff,
     max_storage_mb: d.maxStorageMb,
     enabled_modules: d.enabledModules,
-    slabs: d.slabs as unknown as Json,
+    slabs: d.slabs as unknown as Exclude<Json, null>,
   };
 
   const { error } = d.id

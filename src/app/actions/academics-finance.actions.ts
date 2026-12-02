@@ -314,6 +314,39 @@ export async function listFeesDataAction() {
   };
 }
 
+async function settleStudentDemandsOnPayment(
+  admin: ReturnType<typeof createAdminClient>,
+  schoolId: string,
+  studentId: string,
+  nextBalanceInr: number,
+  paidAmountInr: number,
+) {
+  if (nextBalanceInr <= 0) {
+    await admin
+      .from("fee_demands")
+      .update({ status: "Paid" })
+      .eq("school_id", schoolId)
+      .eq("student_id", studentId)
+      .in("status", ["Pending", "Partial"]);
+    return;
+  }
+  const { data: pending } = await admin
+    .from("fee_demands")
+    .select("id, net_demand_inr")
+    .eq("school_id", schoolId)
+    .eq("student_id", studentId)
+    .in("status", ["Pending", "Partial"])
+    .order("due_date", { ascending: true });
+  let remaining = paidAmountInr;
+  for (const d of pending ?? []) {
+    if (remaining <= 0) break;
+    const amt = Number(d.net_demand_inr);
+    const nextStatus = remaining >= amt ? "Paid" : "Partial";
+    await admin.from("fee_demands").update({ status: nextStatus }).eq("id", d.id);
+    remaining -= amt;
+  }
+}
+
 export async function collectStudentFeeAction(params: {
   studentId: string;
   amountInr: number;
@@ -361,6 +394,13 @@ export async function collectStudentFeeAction(params: {
 
   const nextBal = Math.max(0, Number(stu.fee_balance_inr) - params.amountInr - (params.concessionInr ?? 0));
   await auth.admin.from("students").update({ fee_balance_inr: nextBal }).eq("id", stu.id);
+  await settleStudentDemandsOnPayment(
+    auth.admin,
+    auth.ctx.schoolId,
+    stu.id,
+    nextBal,
+    params.amountInr + (params.concessionInr ?? 0),
+  );
 
   await dispatchCommunication({
     schoolId: auth.ctx.schoolId,
@@ -1071,6 +1111,8 @@ export async function createFeeHeadAndStructureAction(params: {
   classId?: string;
   amountInr: number;
   dueDate: string;
+  frequency?: "Annual" | "Quarterly" | "Monthly" | "One-time";
+  lateFeePerDayInr?: number;
 }): Promise<ActionResult> {
   const auth = await requireTenantWrite("admin_only");
   if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
@@ -1086,7 +1128,12 @@ export async function createFeeHeadAndStructureAction(params: {
   if (!head) {
     const ins = await auth.admin
       .from("fee_heads")
-      .insert({ school_id: auth.ctx.schoolId, name: params.headName.trim(), code })
+      .insert({
+        school_id: auth.ctx.schoolId,
+        name: params.headName.trim(),
+        code,
+        frequency: params.frequency ?? "Quarterly",
+      })
       .select("id")
       .single();
     head = ins.data;
@@ -1111,6 +1158,7 @@ export async function createFeeHeadAndStructureAction(params: {
     fee_head_id: head.id,
     amount_inr: params.amountInr,
     due_date: params.dueDate,
+    late_fee_per_day_inr: Math.max(0, Number(params.lateFeePerDayInr ?? 0)),
   });
   if (error) return { ok: false, error: getErrorMessage(error) };
   await auth.admin
@@ -1516,6 +1564,7 @@ export async function payPortalFeeAction(params: {
 
   const nextBal = Math.max(0, Number(stu.fee_balance_inr) - params.amountInr);
   await auth.admin.from("students").update({ fee_balance_inr: nextBal }).eq("id", stu.id);
+  await settleStudentDemandsOnPayment(auth.admin, auth.ctx.schoolId, stu.id, nextBal, params.amountInr);
 
   revalidatePath("/student/fees");
   revalidatePath("/parent/fees");
