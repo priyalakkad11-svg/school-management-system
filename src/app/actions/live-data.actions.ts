@@ -3,6 +3,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEMO_SCHOOL_ID } from "@/lib/auth";
 import { ensureRealisticDemoLibraryCatalog } from "@/lib/library-seed";
+import { ensureRealisticDemoHostelData } from "@/lib/hostel-seed";
 import { resolveScopedWardIds } from "@/lib/parent-scope";
 import { getTenantSession } from "@/lib/tenant-context";
 import type {
@@ -461,6 +462,7 @@ export async function getLiveHostelRoomsAction(): Promise<HostelRoom[]> {
   const schoolId = await resolveScopeSchoolId();
   if (!schoolId) return [];
   const admin = createAdminClient();
+  await ensureRealisticDemoHostelData(admin, schoolId);
   const { data } = await admin.from("hostel_rooms").select("*").eq("school_id", schoolId).order("room_no");
   return (data ?? []).map((hr) => ({
     id: hr.id,

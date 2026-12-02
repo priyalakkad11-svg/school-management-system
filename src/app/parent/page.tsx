@@ -2,15 +2,19 @@ import { cookies } from "next/headers";
 import { DashboardPage } from "@/components/templates/DashboardPage";
 import { ACTIVE_CHILD_STORAGE_KEY } from "@/lib/active-child";
 import { StudentService } from "@/services/school.service";
-import { listPortalAcademicDataAction } from "@/app/actions/academics-finance.actions";
+import {
+  getParentHostelDetailsAction,
+  listPortalAcademicDataAction,
+} from "@/app/actions/academics-finance.actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function ParentDashboardPage() {
-  const [cookieStore, students, portal] = await Promise.all([
+  const [cookieStore, students, portal, hostel] = await Promise.all([
     cookies(),
     StudentService.list(),
     listPortalAcademicDataAction(),
+    getParentHostelDetailsAction(),
   ]);
 
   const storedChildId = cookieStore.get(ACTIVE_CHILD_STORAGE_KEY)?.value ?? "";
@@ -22,13 +26,69 @@ export default async function ParentDashboardPage() {
     : allReceipts;
   const wardBalance = activeWard ? activeWard.feeDueAmount : 0;
 
+  const activeHostelAlloc =
+    hostel.ok && hostel.data && activeWard
+      ? hostel.data.allocations.find(
+          (a) => a.student_id === activeWard.id && a.status === "Allocated",
+        ) ?? null
+      : null;
+  const activeHostelRoom = activeHostelAlloc?.hostel_rooms
+    ? Array.isArray(activeHostelAlloc.hostel_rooms)
+      ? activeHostelAlloc.hostel_rooms[0]
+      : activeHostelAlloc.hostel_rooms
+    : null;
+
+  const summaryRows = [
+    ...(activeWard
+      ? [
+          {
+            id: `hostel-${activeWard.id}`,
+            cells: [
+              "Hostel Room & Bed",
+              "Hostel",
+              activeHostelAlloc && activeHostelRoom
+                ? `${activeHostelRoom.hostel_block} • Room ${activeHostelRoom.room_no} (${activeHostelAlloc.bed_label})`
+                : "Day Scholar — No hostel bed assigned",
+            ],
+            badge: activeHostelAlloc
+              ? { label: "Allocated", tone: "success" as const }
+              : { label: "Day Scholar", tone: "neutral" as const },
+            href: "/parent/hostel",
+          },
+        ]
+      : []),
+    ...wardReceipts.slice(0, 3).map((r) => {
+      const stu = Array.isArray(r.students) ? r.students[0] : r.students;
+      return {
+        id: r.id,
+        cells: [
+          stu?.full_name ?? activeWard?.name ?? "Student",
+          "Fees",
+          `${r.receipt_number} • ₹${Number(r.amount_inr).toLocaleString("en-IN")}`,
+        ],
+        badge: { label: "Paid", tone: "success" as const },
+        href: "/parent/fees",
+      };
+    }),
+    ...notices.slice(0, 2).map((n) => ({
+      id: n.id,
+      cells: [n.title, "Circular", n.category],
+      badge: { label: "Published", tone: "info" as const },
+      href: "/parent/notices",
+    })),
+  ];
+
   return (
     <DashboardPage
       role="parent"
       title="Parent Dashboard — Overview"
       subtitle={
         activeWard
-          ? `${activeWard.parentName} • Viewing ${activeWard.name} (${activeWard.className}–${activeWard.section})`
+          ? `${activeWard.parentName} • Viewing ${activeWard.name} (${activeWard.className}–${activeWard.section})${
+              activeHostelAlloc && activeHostelRoom
+                ? ` • Hostel ${activeHostelRoom.room_no} (${activeHostelAlloc.bed_label})`
+                : ""
+            }`
           : "Parent Portal"
       }
       kpis={[
@@ -61,32 +121,12 @@ export default async function ParentDashboardPage() {
       ]}
       tableTitle={
         activeWard
-          ? `Recent Fee Receipts & Circular Updates — ${activeWard.name}`
+          ? `Ward Hostel, Fee Receipts & Circular Updates — ${activeWard.name}`
           : "Recent Student Fees & Circular Updates"
       }
-      tableCountLabel={`${wardReceipts.slice(0, 3).length + notices.slice(0, 2).length} entries`}
+      tableCountLabel={`${summaryRows.length} entries`}
       tableHeaders={["Item", "Module", "Reference", "Status"]}
-      tableRows={[
-        ...wardReceipts.slice(0, 3).map((r) => {
-          const stu = Array.isArray(r.students) ? r.students[0] : r.students;
-          return {
-            id: r.id,
-            cells: [
-              stu?.full_name ?? activeWard?.name ?? "Student",
-              "Fees",
-              `${r.receipt_number} • ₹${Number(r.amount_inr).toLocaleString("en-IN")}`,
-            ],
-            badge: { label: "Paid", tone: "success" as const },
-            href: "/parent/fees",
-          };
-        }),
-        ...notices.slice(0, 2).map((n) => ({
-          id: n.id,
-          cells: [n.title, "Circular", n.category],
-          badge: { label: "Published", tone: "info" as const },
-          href: "/parent/notices",
-        })),
-      ]}
+      tableRows={summaryRows}
     />
   );
 }

@@ -8,6 +8,7 @@ import { getErrorMessage } from "@/lib/errors";
 import { getIndianFinancialYear } from "@/lib/saas-pricing";
 import { dispatchCommunication } from "@/lib/comms-adapter";
 import { ensureRealisticDemoLibraryCatalog } from "@/lib/library-seed";
+import { ensureRealisticDemoHostelData } from "@/lib/hostel-seed";
 import { resolveScopedWardIds } from "@/lib/parent-scope";
 import { getTenantSession, requireTenantWrite } from "@/lib/tenant-context";
 import type { ActionResult } from "@/app/actions/auth.actions";
@@ -744,6 +745,7 @@ export async function listP1OperationsDataAction() {
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
   await ensureRealisticDemoLibraryCatalog(admin, ctx.schoolId);
+  await ensureRealisticDemoHostelData(admin, ctx.schoolId);
   const wardIds = await resolveScopedWardIds(admin, ctx);
 
   const issuesQuery =
@@ -2371,6 +2373,7 @@ export async function getParentHostelDetailsAction() {
   const ctx = await getTenantSession();
   if (!ctx) return { ok: false as const, error: "Authentication required." };
   const admin = createAdminClient();
+  await ensureRealisticDemoHostelData(admin, ctx.schoolId);
   const wardIds = await resolveScopedWardIds(admin, ctx);
 
   if (wardIds !== null && wardIds.length === 0) {
