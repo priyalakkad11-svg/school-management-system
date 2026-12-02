@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Award,
+  BedDouble,
   BookOpen,
+  Building2,
   CalendarCheck,
   CalendarClock,
   CheckCircle2,
@@ -14,6 +16,7 @@ import {
   FileText,
   GraduationCap,
   LayoutDashboard,
+  Mail,
   Phone,
   Users,
 } from "lucide-react";
@@ -24,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { pickActiveChildId, setStoredActiveChildId } from "@/lib/active-child";
 import { getLiveStudentsAction } from "@/app/actions/live-data.actions";
 import {
+  getParentHostelDetailsAction,
   listPortalAcademicDataAction,
   listPortalExtraDataAction,
 } from "@/app/actions/academics-finance.actions";
@@ -49,6 +53,7 @@ interface ChildCard {
   marksCount: number;
   pendingHomework: number;
   receiptCount: number;
+  hostelSummary: string | null;
 }
 
 function getInitials(name: string): string {
@@ -71,11 +76,13 @@ export default function ParentChildrenPage() {
       getLiveStudentsAction(),
       listPortalAcademicDataAction(),
       listPortalExtraDataAction(),
-    ]).then(([students, acad, extra]) => {
+      getParentHostelDetailsAction(),
+    ]).then(([students, acad, extra, hostelRes]) => {
       if (!active) return;
 
       const acadData = acad.ok && acad.data ? acad.data : null;
       const extraData = extra.ok && extra.data ? extra.data : null;
+      const hostelAllocs = hostelRes.ok && hostelRes.data ? hostelRes.data.allocations : [];
 
       const classIdByStudent = new Map<string, string>();
       for (const st of acadData?.students ?? []) {
@@ -112,6 +119,17 @@ export default function ParentChildrenPage() {
 
         const receiptCount = (acadData?.receipts ?? []).filter((r) => r.student_id === s.id).length;
 
+        const activeHostel = hostelAllocs.find((a) => a.student_id === s.id && a.status === "Allocated");
+        const hostelRoomObj = activeHostel?.hostel_rooms
+          ? Array.isArray(activeHostel.hostel_rooms)
+            ? activeHostel.hostel_rooms[0]
+            : activeHostel.hostel_rooms
+          : null;
+        const hostelSummary =
+          activeHostel && hostelRoomObj
+            ? `${hostelRoomObj.room_no} • ${activeHostel.bed_label} (${hostelRoomObj.hostel_block})`
+            : null;
+
         return {
           id: s.id,
           name: s.name,
@@ -133,6 +151,7 @@ export default function ParentChildrenPage() {
           marksCount: stuMarks.length,
           pendingHomework,
           receiptCount,
+          hostelSummary,
         };
       });
 
@@ -387,6 +406,13 @@ export default function ParentChildrenPage() {
                           <CreditCard className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
                           {child.receiptCount} paid receipt{child.receiptCount === 1 ? "" : "s"}
                         </span>
+                        <Link
+                          href="/parent/hostel"
+                          className="inline-flex items-center gap-1.5 hover:text-brand transition-colors"
+                        >
+                          <BedDouble className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
+                          {child.hostelSummary ? `Hostel: ${child.hostelSummary}` : "Day Scholar"}
+                        </Link>
                       </div>
                       <span className="inline-flex items-center gap-1.5 text-ink-muted">
                         <Phone className="w-3.5 h-3.5" aria-hidden="true" />
@@ -461,7 +487,7 @@ export default function ParentChildrenPage() {
                 <StatusBadge tone="primary">Viewing: {activeChild.firstName}</StatusBadge>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
                   {
                     href: "/parent",
@@ -504,6 +530,13 @@ export default function ParentChildrenPage() {
                         : "bg-success-soft text-success",
                   },
                   {
+                    href: "/parent/hostel",
+                    title: "Hostel Info",
+                    sub: activeChild.hostelSummary ?? "Day Scholar • Check bed & room info",
+                    icon: Building2,
+                    toneClass: "bg-brand-soft text-brand",
+                  },
+                  {
                     href: "/parent/homework",
                     title: "Homework Status",
                     sub:
@@ -512,6 +545,13 @@ export default function ParentChildrenPage() {
                         : "All assigned tasks up to date",
                     icon: FileText,
                     toneClass: "bg-warning-soft text-warning",
+                  },
+                  {
+                    href: "/parent/messages",
+                    title: "Teacher Messages",
+                    sub: "Chat with teachers or hostel staff",
+                    icon: Mail,
+                    toneClass: "bg-info-soft text-info",
                   },
                   {
                     href: "/parent/leave",

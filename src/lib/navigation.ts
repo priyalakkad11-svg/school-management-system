@@ -89,6 +89,7 @@ export const PARENT_NAV: NavItemConfig[] = [
   { label: "Child Attendance", href: "/parent/attendance", iconName: "checkSquare" },
   { label: "Child Results", href: "/parent/results", iconName: "award" },
   { label: "Fees & Payment", href: "/parent/fees", iconName: "creditCard" },
+  { label: "Hostel Info", href: "/parent/hostel", iconName: "building" },
   { label: "Homework Status", href: "/parent/homework", iconName: "fileText" },
   { label: "Teacher Messages", href: "/parent/messages", iconName: "mail" },
   { label: "Notices & Events", href: "/parent/notices", iconName: "bell" },

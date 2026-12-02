@@ -762,6 +762,22 @@ export async function listP1OperationsDataAction() {
             .in("member_id", wardIds)
             .order("issued_on", { ascending: false });
 
+  const allocsQuery =
+    wardIds === null
+      ? admin
+          .from("hostel_allocations")
+          .select("*, hostel_rooms(id, hostel_block, room_no, room_type, capacity, occupied, monthly_fee_inr), students(full_name, admission_no)")
+          .eq("school_id", ctx.schoolId)
+          .order("allocated_on", { ascending: false })
+      : wardIds.length === 0
+        ? Promise.resolve({ data: [] })
+        : admin
+            .from("hostel_allocations")
+            .select("*, hostel_rooms(id, hostel_block, room_no, room_type, capacity, occupied, monthly_fee_inr), students(full_name, admission_no)")
+            .eq("school_id", ctx.schoolId)
+            .in("student_id", wardIds)
+            .order("allocated_on", { ascending: false });
+
   const [booksRes, issuesRes, vehiclesRes, routesRes, roomsRes, allocsRes, invRes, certsRes, auditRes] =
     await Promise.all([
       admin.from("library_books").select("*").eq("school_id", ctx.schoolId).order("title"),
@@ -769,7 +785,7 @@ export async function listP1OperationsDataAction() {
       admin.from("transport_vehicles").select("*").eq("school_id", ctx.schoolId),
       admin.from("transport_routes").select("*, transport_vehicles(vehicle_no, driver_name)").eq("school_id", ctx.schoolId),
       admin.from("hostel_rooms").select("*").eq("school_id", ctx.schoolId).order("room_no"),
-      admin.from("hostel_allocations").select("*, hostel_rooms(hostel_block, room_no), students(full_name, admission_no)").eq("school_id", ctx.schoolId),
+      allocsQuery,
       admin.from("inventory_items").select("*").eq("school_id", ctx.schoolId).order("name"),
       admin.from("issued_certificates").select("*, students(full_name, admission_no)").eq("school_id", ctx.schoolId).order("issued_on", { ascending: false }),
       admin.from("audit_logs").select("*").eq("school_id", ctx.schoolId).order("created_at", { ascending: false }).limit(100),
@@ -1832,6 +1848,51 @@ export async function allocateHostelRoomAction(params: {
   }
   revalidatePath("/admin/hostel/rooms");
   revalidatePath("/admin/hostel/allocations");
+  revalidatePath("/parent/hostel");
+  revalidatePath("/parent/children");
+  revalidatePath("/parent");
+  return { ok: true };
+}
+
+export async function vacateHostelAllocationAction(allocationId: string): Promise<ActionResult> {
+  const auth = await requireTenantWrite("staff_or_admin");
+  if (!auth.admin || !auth.ctx || auth.error) return { ok: false, error: auth.error ?? "Unauthorized" };
+
+  const { data: alloc } = await auth.admin
+    .from("hostel_allocations")
+    .select("id, room_id, status")
+    .eq("id", allocationId)
+    .eq("school_id", auth.ctx.schoolId)
+    .maybeSingle();
+
+  if (!alloc) return { ok: false, error: "Hostel allocation not found." };
+  if (alloc.status === "Vacated") return { ok: true };
+
+  const { error } = await auth.admin
+    .from("hostel_allocations")
+    .update({ status: "Vacated" })
+    .eq("id", allocationId)
+    .eq("school_id", auth.ctx.schoolId);
+
+  if (error) return { ok: false, error: getErrorMessage(error) };
+
+  const { data: room } = await auth.admin
+    .from("hostel_rooms")
+    .select("occupied")
+    .eq("id", alloc.room_id)
+    .maybeSingle();
+  if (room && room.occupied > 0) {
+    await auth.admin
+      .from("hostel_rooms")
+      .update({ occupied: room.occupied - 1 })
+      .eq("id", alloc.room_id);
+  }
+
+  revalidatePath("/admin/hostel/rooms");
+  revalidatePath("/admin/hostel/allocations");
+  revalidatePath("/parent/hostel");
+  revalidatePath("/parent/children");
+  revalidatePath("/parent");
   return { ok: true };
 }
 
@@ -2302,5 +2363,96 @@ export async function createHostelRoomAction(params: {
   if (error) return { ok: false, error: getErrorMessage(error) };
   revalidatePath("/admin/hostel/rooms");
   revalidatePath("/admin/hostel/allocations");
+  revalidatePath("/parent/hostel");
   return { ok: true };
+}
+
+export async function getParentHostelDetailsAction() {
+  const ctx = await getTenantSession();
+  if (!ctx) return { ok: false as const, error: "Authentication required." };
+  const admin = createAdminClient();
+  const wardIds = await resolveScopedWardIds(admin, ctx);
+
+  if (wardIds !== null && wardIds.length === 0) {
+    return {
+      ok: true as const,
+      data: {
+        wards: [],
+        allocations: [],
+        roommates: [],
+        wardens: [],
+        schoolContact: {
+          name: ctx.schoolName,
+          phone: "",
+          email: "",
+          address: "",
+        },
+      },
+    };
+  }
+
+  let stuQ = admin
+    .from("students")
+    .select("id, full_name, admission_no, roll_no, section_name, fee_balance_inr, emergency_contact, school_classes(name)")
+    .eq("school_id", ctx.schoolId)
+    .is("deleted_at", null);
+
+  let allocQ = admin
+    .from("hostel_allocations")
+    .select("id, room_id, student_id, bed_label, allocated_on, status, created_at, hostel_rooms(id, hostel_block, room_no, room_type, capacity, occupied, monthly_fee_inr)")
+    .eq("school_id", ctx.schoolId);
+
+  if (wardIds !== null) {
+    stuQ = stuQ.in("id", wardIds);
+    allocQ = allocQ.in("student_id", wardIds);
+  }
+
+  const [studentsRes, allocsRes, wardensRes, schoolRes] = await Promise.all([
+    stuQ.order("full_name", { ascending: true }).limit(200),
+    allocQ.order("allocated_on", { ascending: false }).order("created_at", { ascending: false }).limit(100),
+    admin
+      .from("staff_members")
+      .select("id, full_name, department, designation, phone, email")
+      .eq("school_id", ctx.schoolId)
+      .is("deleted_at", null)
+      .or("department.ilike.%hostel%,designation.ilike.%warden%")
+      .order("full_name", { ascending: true }),
+    admin
+      .from("schools")
+      .select("name, contact_phone, contact_email, address")
+      .eq("id", ctx.schoolId)
+      .maybeSingle(),
+  ]);
+
+  const allocations = allocsRes.data ?? [];
+  const activeRoomIds = Array.from(
+    new Set(allocations.filter((a) => a.status === "Allocated").map((a) => a.room_id)),
+  );
+
+  const roommatesRes =
+    activeRoomIds.length > 0
+      ? await admin
+          .from("hostel_allocations")
+          .select("id, room_id, student_id, bed_label, allocated_on, students(full_name, section_name, school_classes(name))")
+          .eq("school_id", ctx.schoolId)
+          .eq("status", "Allocated")
+          .in("room_id", activeRoomIds)
+          .order("bed_label", { ascending: true })
+      : { data: [] };
+
+  return {
+    ok: true as const,
+    data: {
+      wards: studentsRes.data ?? [],
+      allocations,
+      roommates: roommatesRes.data ?? [],
+      wardens: wardensRes.data ?? [],
+      schoolContact: {
+        name: schoolRes.data?.name ?? ctx.schoolName,
+        phone: schoolRes.data?.contact_phone ?? "",
+        email: schoolRes.data?.contact_email ?? "",
+        address: schoolRes.data?.address ?? "",
+      },
+    },
+  };
 }

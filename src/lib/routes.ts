@@ -140,6 +140,7 @@ export const SCREEN_ROUTES: AppScreenRoute[] = [
   { num: 99, figmaId: "9:2005", figmaName: "99. Child Attendance", route: "/parent/attendance", role: "parent", module: "parent", indexable: false },
   { num: 100, figmaId: "9:2156", figmaName: "100. Child Results", route: "/parent/results", role: "parent", module: "parent", indexable: false },
   { num: 101, figmaId: "9:2305", figmaName: "101. Fees & Online Payment", route: "/parent/fees", role: "parent", module: "parent", indexable: false },
+  { num: 102, figmaId: "9:2400", figmaName: "102. Ward Hostel Details", route: "/parent/hostel", role: "parent", module: "parent", indexable: false },
   { num: 102, figmaId: "9:2446", figmaName: "102. Homework Status", route: "/parent/homework", role: "parent", module: "parent", indexable: false },
   { num: 103, figmaId: "9:2578", figmaName: "103. Teacher Communication", route: "/parent/messages", role: "parent", module: "parent", indexable: false },
   { num: 104, figmaId: "9:2660", figmaName: "104. Parent Notices & Events", route: "/parent/notices", role: "parent", module: "parent", indexable: false },
