@@ -142,9 +142,9 @@ function AddSubjectFormBody({
   onCreated: (subjectId: string) => Promise<void> | void;
 }) {
   const { showToast } = useToast();
-  const lockedStandardId = activeClass ? inferStandardFromClass(activeClass) : null;
+  const inferredStandardId = activeClass ? inferStandardFromClass(activeClass) : "secondary";
   const initialGroup =
-    STANDARD_SUBJECT_CATALOG.find((g) => g.id === (lockedStandardId ?? "secondary")) ??
+    STANDARD_SUBJECT_CATALOG.find((g) => g.id === inferredStandardId) ??
     STANDARD_SUBJECT_CATALOG[3];
   const initialSubject = initialGroup.subjects[0];
 
@@ -157,9 +157,8 @@ function AddSubjectFormBody({
   const [maxPractical, setMaxPractical] = React.useState(String(initialSubject.maxPractical));
   const [saving, setSaving] = React.useState(false);
 
-  const activeStdId = lockedStandardId ?? standardId;
   const activeGroup =
-    STANDARD_SUBJECT_CATALOG.find((g) => g.id === activeStdId) ?? initialGroup;
+    STANDARD_SUBJECT_CATALOG.find((g) => g.id === standardId) ?? initialGroup;
   const presets = activeGroup.subjects;
 
   const fillPreset = (preset: SubjectPreset) => {
@@ -222,17 +221,17 @@ function AddSubjectFormBody({
 
   return (
     <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-3">
+      {activeClass ? (
+        <div className="text-xs text-ink-secondary bg-subtle rounded-md px-3 py-2 border border-line">
+          Target Class: <strong className="text-ink">{activeClass.name}</strong> — choose any Standard catalog below or enter a custom subject.
+        </div>
+      ) : null}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Select
           label="Standard"
-          value={activeStdId}
-          disabled={Boolean(lockedStandardId)}
+          value={standardId}
           onChange={(e) => handleStandardChange(e.target.value)}
-          options={
-            activeClass && lockedStandardId
-              ? [{ label: `${activeClass.name} (${activeGroup.label})`, value: lockedStandardId }]
-              : STANDARD_SUBJECT_CATALOG.map((g) => ({ label: g.label, value: g.id }))
-          }
+          options={STANDARD_SUBJECT_CATALOG.map((g) => ({ label: g.label, value: g.id }))}
         />
         <Select
           label="Subject"

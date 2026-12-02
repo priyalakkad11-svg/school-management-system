@@ -2,6 +2,7 @@
 
 import React from "react";
 import { ArrowLeft, Check, ChevronDown, UploadCloud, AlertCircle, Inbox } from "lucide-react";
+import { DatePickerField } from "@/components/ui/DatePickerField";
 import { cn } from "@/lib/utils";
 import type { StatusTone } from "@/types/domain";
 
@@ -153,17 +154,34 @@ export function Input({ label, error, hint, id, className, autoComplete, type, .
           {label}
         </label>
       ) : null}
-      <input
-        id={inputId}
-        type={type}
-        autoComplete={resolvedAutoComplete}
-        className={cn(
-          "min-h-11 w-full rounded-md bg-surface border border-line px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-2 focus:outline-offset-0 focus:outline-line-focus",
-          error && "border-danger",
-          className,
-        )}
-        {...props}
-      />
+      {type === "date" ? (
+        <DatePickerField
+          id={inputId}
+          name={props.name}
+          value={props.value}
+          onChange={props.onChange}
+          placeholder={props.placeholder ?? "Select date"}
+          min={props.min}
+          max={props.max}
+          disabled={props.disabled}
+          required={props.required}
+          error={error}
+          className={className}
+          ariaLabel={props["aria-label"]}
+        />
+      ) : (
+        <input
+          id={inputId}
+          type={type}
+          autoComplete={resolvedAutoComplete}
+          className={cn(
+            "min-h-11 w-full rounded-md bg-surface border border-line px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-2 focus:outline-offset-0 focus:outline-line-focus",
+            error && "border-danger",
+            className,
+          )}
+          {...props}
+        />
+      )}
       {error ? (
         <span className="text-xs text-danger">{error}</span>
       ) : hint ? (
@@ -193,7 +211,7 @@ export function Select({ label, error, options, id, className, ...props }: Selec
         <select
           id={selectId}
           className={cn(
-            "min-h-11 w-full appearance-none rounded-md bg-surface border border-line pl-3 pr-9 py-2 text-sm text-ink focus:outline-2 focus:outline-offset-0 focus:outline-line-focus",
+            "min-h-11 w-full appearance-none rounded-md bg-surface border border-line pl-3 pr-9 py-2 text-sm text-ink focus:outline-2 focus:outline-offset-0 focus:outline-line-focus disabled:bg-subtle disabled:text-ink-muted disabled:cursor-not-allowed",
             error && "border-danger",
             className,
           )}
