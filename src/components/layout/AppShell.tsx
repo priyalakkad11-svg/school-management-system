@@ -480,7 +480,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 min-w-0 p-4 sm:p-6 pb-24 lg:pb-8 flex flex-col gap-6 max-w-[1400px] w-full mx-auto">
+        <main className="flex-1 min-w-0 w-full p-4 sm:p-6 pb-24 lg:pb-8 flex flex-col gap-6">
           {tenantCtx?.supportSession ? (
             <div
               role="status"
